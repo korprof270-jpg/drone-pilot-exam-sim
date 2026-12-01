@@ -51,18 +51,21 @@
   }
 
   // ── 메뉴 ──
-  function toMenu() {
-    app.state = 'menu'; app.kind = null; app.ses = null; app.demo = null; app.paused = false; app.examOn = false; R.pip = false; R.frame = null; R.frameH = 0;
-    hideAll(); $('menu').hidden = false;
-    R.camMode = 'tour'; R.orbit.dist = 78; R.orbit.pitch = 0.42; R.showLabels = false; R.setLines(false); R.setGuide(null); R.clearTrail();
-    drone.setClass(settings.cls); R.setClass(settings.cls); drone.reset({ x: P.H.x, z: P.H.z });
-    renderMenu();
+  // 시작 화면 없이 바로 자유 비행 화면으로
+  function toMenu() { R.applyDefect(null); R.pip = false; R.frame = null; R.frameH = 0; app.examOn = false; startFlight('free'); renderMenu(); }
+  // 메뉴에서 창을 열 때 비행을 잠시 멈춤 (닫으면 이어서)
+  function pauseFor() { if (app.state === 'flight' && !app.paused) { app.paused = true; app.coursePause = true; } }
+  function gearOpen(v) { $('gearMenu').hidden = !v; $('gearBtn').classList.toggle('open', v); if (v) { updatePadStatus(); $('gmClass').textContent = `기체 바꾸기 (지금 ${settings.cls}종 → ${settings.cls === 1 ? 2 : 1}종)`; } }
+  // 시험 중에 다른 메뉴로 나가려면 한 번 더 눌러 확인
+  function leaveOk() {
+    if (!(app.kind === 'exam' && ['flight', 'oral', 'preflight', 'post'].includes(app.state))) return true;
+    const now = Date.now(); if (app.leaveAt && now - app.leaveAt < 4000) { app.leaveAt = 0; return true; }
+    app.leaveAt = now; hint('시험 진행 중입니다 — 그만두려면 한 번 더 누르세요', 4); return false;
   }
   function hideAll() {
     for (const id of ['menu', 'hud', 'pre', 'hint', 'practiceModal', 'settingsModal', 'rcModal', 'criteriaModal', 'oralModal', 'failModal', 'pauseModal', 'postModal', 'reportModal', 'candModal', 'pipFrame', 'orbitHelp', 'testPick', 'courseModal', 'demoBar', 'courseEnd', 'coach', 'replayBar', 'oralHub']) $(id).hidden = true;
   }
   function renderMenu() {
-    document.querySelectorAll('#clsPick .cls-card').forEach((b) => b.classList.toggle('sel', +b.dataset.cls === settings.cls));
     $('kbMode').textContent = inp.cfg.stickMode;
     const m2 = inp.cfg.stickMode === 2;
     const rows = m2
@@ -86,7 +89,7 @@
   function setClass(cls) { settings.cls = cls; saveSettings(); drone.setClass(cls); R.setClass(cls); }
   function startFlight(kind, opt) {
     opt = opt || {};
-    hideAll(); app.kind = kind; app.state = 'flight'; app.paused = false; app.failOpen = false; app.demo = null; app.timeScale = 1;
+    hideAll(); gearOpen(false); app.kind = kind; app.state = 'flight'; app.paused = false; app.coursePause = false; app.failOpen = false; app.demo = null; app.timeScale = 1;
     app.course = opt.course || null; app.courseDemo = !!opt.demo; app.seqRun = !!opt.seq;
     app.flightT = 0; app.airT = 0; app.trace = []; app.rec = { s: [], steps: [], segs: [], lastT: -1, key: '' }; app.fails = []; app.guideKey = null; app.firstArm = null; app.lastDisarm = null; app.armedT = 0;
     applyWind(); R.clearTrail(); R.showLabels = false;
@@ -95,18 +98,18 @@
       app.ses = null; drone.reset({ x: P.H.x, z: P.H.z });
     } else {
       const edu = settings.edu ? DS.Exam.EDU : {};
-      app.ses = new DS.Exam.Session({ cls: settings.cls, mode: kind === 'exam' ? 'exam' : 'practice', ids: opt.ids, ref: settings.ref, normalSpeed: settings.normal, pref: edu.pref, postOrder: edu.postOrder });
+      app.ses = new DS.Exam.Session({ cls: settings.cls, mode: kind === 'exam' ? 'exam' : 'practice', ids: opt.ids, ref: settings.ref, normalSpeed: settings.normal, skipLead: kind !== 'exam', pref: edu.pref, postOrder: edu.postOrder });
       drone.reset(app.ses.startState(0));
       app.ses.start(drone.snapshot());
     }
     setCam(app.camI); R.look.set(drone.pos.x, drone.pos.y, -drone.pos.z);
     $('hud').hidden = false;
-    $('btnCourse').hidden = $('btnDemoMenu').hidden = kind === 'exam'; $('btnAids').classList.toggle('sel', !!settings.aids); $('stepBar').hidden = !settings.stepBar;
+    $('btnAids').classList.toggle('sel', !!settings.aids); $('stepBar').hidden = !settings.stepBar;
     if (app.seqRun && opt.demo) { app.demo = new DS.Autopilot({ side: -1 }); $('demoBar').hidden = false; $('demoTitle').textContent = `시범 비행 · ${settings.cls}종 전체 코스`; document.querySelectorAll('#demoSpeed button').forEach((b) => b.classList.toggle('sel', b.dataset.v === '1')); }
     if (app.course && app.courseDemo) { app.demo = new DS.Autopilot({ side: -1 }); $('demoBar').hidden = false; $('demoTitle').textContent = '시범 비행 · ' + DS.Exam.MANEUVERS[app.course].name; document.querySelectorAll('#demoSpeed button').forEach((b) => b.classList.toggle('sel', b.dataset.v === '1')); }
     $('hudCls').textContent = `${settings.cls}종 ${kind === 'exam' ? '실기시험' : kind === 'practice' ? '기동 연습' : '자유 비행'}`;
     renderSteps(); drainSession();
-    if (kind === 'free' && !settings.hud) hint('자유 비행 — 시동: Space / 조종기 시동 버튼 · 오른쪽 위 메뉴에서 시범 비행·코스 연습', 5);
+    if (kind === 'free' && !settings.hud) hint('자유 비행 — 시동: Space / 조종기 시동 버튼 · 왼쪽 위 톱니바퀴에서 시범 비행·코스 연습', 5);
     if (kind === 'free') { $('hudName').textContent = '자유 비행'; $('hudNow').textContent = '시동(Space / 시동 버튼) 후 스로틀을 올려 이륙하세요'; $('hudProg').textContent = ''; $('steps').innerHTML = ''; }
   }
 
@@ -115,7 +118,6 @@
     const input = inp.poll(dt);
     if (app.examOn) { app.examT += dt * (app.state === 'flight' && !app.paused && !app.failOpen ? (app.timeScale || 1) : 1); const pc = $('preClock'); if (pc) pc.textContent = '응시 ' + mmss(app.examT); }
     for (const e of inp.drain()) handleEvent(e);
-    if (app.state === 'menu') { R.orbit.yaw += dt * 0.05; updatePadStatus(); }
     if (app.state === 'replay') replayTick(dt);
     if (app.state === 'flight' && !app.paused && !app.failOpen && !app.examHold) { for (let k = 0; k < (app.timeScale || 1) && app.state === 'flight' && !app.failOpen; k++) stepFlight(dt, input); }
     else if (app.state === 'preflight' || app.state === 'menu' || app.state === 'tour') { wind.step(dt, drone.rnd); }
@@ -185,7 +187,7 @@
     if (e.type === 'rcAuto') { hint(`RC 조종기 인식: 스로틀 축 ${e.thr}${e.inv ? ' (반전)' : ''}. 스틱 방향이 다르면 조종기 설정 → 자동 설정`, 5); return; }
     if (app.state === 'replay') { if (e.type === 'pause') endReplay(); else if (e.type === 'cam') cycleCam(); else if (e.type === 'pip') togglePip(); else if (e.type === 'aids') toggleAids(); return; }
     if (app.state !== 'flight') return;
-    if (e.type === 'pause') { if (!app.failOpen) togglePause(); return; }
+    if (e.type === 'pause') { if (!app.failOpen && !app.coursePause) togglePause(); return; }
     if (app.paused || app.failOpen) return;
     if (e.type === 'armToggle') {
       if (drone.onGround) { if (drone.armed) drone.disarm(); else drone.arm(); }
@@ -245,7 +247,7 @@
     const ul = $('steps');
     if (ses.phase === 'after') { $('hudNow').textContent = ses.current.text; ul.innerHTML = ''; return; }
     const run = ses.run; if (!run) return;
-    ul.innerHTML = run.steps.map((s, i) => `<li class="${allDone || i < run.i || run.status === 'S' ? 'done' : i === run.i ? 'cur' : ''}">${esc(s.text)}</li>`).join('');
+    ul.innerHTML = run.steps.map((s, i) => s.lead ? '' : `<li class="${allDone || i < run.i || run.status === 'S' ? 'done' : i === run.i ? 'cur' : ''}">${esc(s.text)}</li>`).join('');
     const cur = ul.querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
 
@@ -445,7 +447,9 @@
     st.className = 'chip ' + (s.onGround ? '' : still ? 'on' : 'warn'); const sh = `<span class="dot"></span>${stTxt}`; if (st.innerHTML !== sh) st.innerHTML = sh;
     const ring = $('sbRing'), arc = $('sbArc'); let t, unit, fr, col, done = false;
     const cur = ses ? ses.current : null;
-    if (cur && cur.type === 'hover' && ses.phase === 'maneuver') {
+    if (cur && cur.lead && ses.phase === 'maneuver') {
+      t = '▶'; fr = 0; unit = '준비'; col = '#3ea7ff';
+    } else if (cur && cur.type === 'hover' && ses.phase === 'maneuver') {
       t = cur.t; fr = U.clamp(cur.t / cur.min, 0, 1); done = cur.t >= cur.min; unit = done ? '충족 ✓' : `/ ${cur.min}초`; col = done ? '#34d17c' : '#ffb547';
     } else if (cur && cur.type === 'postcheck' && ses.phase === 'maneuver') {
       const c = (L.checks || []).filter(Boolean).length; t = c; fr = c / 6; done = c === 6; unit = '/ 6 점검'; col = done ? '#34d17c' : '#3ea7ff';
@@ -454,18 +458,18 @@
     } else {
       t = app.stillT || 0; fr = U.clamp(t / 5, 0, 1); done = t >= 5; unit = done ? '5초 ✓' : '/ 5초'; col = done ? '#34d17c' : '#ffb547';
     }
-    $('sbT').textContent = unit === '진행%' || unit === '/ 6 점검' ? String(t) : f1(t); $('sbU').textContent = unit;
+    $('sbT').textContent = typeof t === 'string' || unit === '진행%' || unit === '/ 6 점검' ? String(t) : f1(t); $('sbU').textContent = unit;
     arc.style.strokeDashoffset = 169.6 * (1 - fr); arc.style.stroke = col; ring.classList.toggle('done', done);
     // 코스·단계
     if (ses && ses.run && ses.phase !== 'done') {
       const run = ses.run; const d = ses.def();
       $('sbName').textContent = (app.demo ? '시범 · ' : '') + d.name;
-      $('sbIdx').textContent = ses.phase === 'after' ? '이동 구간' : `단계 ${Math.min(run.i + 1, run.steps.length)} / ${run.steps.length}` + (ses.ids.length > 1 ? ` · 기동 ${ses.idx + 1}/${ses.ids.length}` : '');
+      $('sbIdx').textContent = ses.phase === 'after' ? '이동 구간' : (run.step.lead ? '준비' : `단계 ${Math.min(run.i + 1, run.steps.length) - (run.steps[0].lead ? 1 : 0)} / ${run.steps.length - (run.steps[0].lead ? 1 : 0)}`) + (ses.ids.length > 1 ? ` · 기동 ${ses.idx + 1}/${ses.ids.length}` : '');
       const tr = ses.ctx.live && ses.ctx.live.transit;
-      const txt = ses.phase === 'after' ? (tr ? `${tr.name} 지점까지 ${f1(tr.dist)}m · 기준고도 ${f1(tr.ref)}m 대비 ${tr.dAlt >= 0 ? '+' : ''}${f1(tr.dAlt)}m${tr.ground ? ' · 이륙 필요' : ''}` : (ses.current ? ses.current.text : '')) : run.status === 'S' ? '완료 — 만족' : run.status === 'U' ? '불만족' : (run.step.liveText && run.i > 0 && run.step.type === 'postcheck' ? run.step.liveText() : run.step.text);
+      const txt = ses.phase === 'after' ? (tr ? `${tr.name} 지점까지 ${f1(tr.dist)}m · 기준고도 ${f1(tr.ref)}m 대비 ${tr.dAlt >= 0 ? '+' : ''}${f1(tr.dAlt)}m${tr.ground ? ' · 이륙 필요' : ''}` : (ses.current ? ses.current.text : '')) : run.status === 'S' ? '완료 — 만족' : run.status === 'U' ? '불만족' : (run.step.lead ? '조작을 시작하세요 → ' + run.steps[1].text : run.step.liveText && run.i > 0 && run.step.type === 'postcheck' ? run.step.liveText() : run.step.text);
       if ($('sbStep').textContent !== txt) $('sbStep').textContent = txt;
       const key = run.steps.length + ':' + run.i + ':' + run.status;
-      if (app.sbKey !== key) { app.sbKey = key; $('sbDots').innerHTML = run.steps.map((_, i) => `<i class="${run.status === 'S' || i < run.i ? 'done' : i === run.i ? 'cur' : ''}"></i>`).join(''); }
+      if (app.sbKey !== key) { app.sbKey = key; $('sbDots').innerHTML = run.steps.map((x, i) => x.lead ? '' : `<i class="${run.status === 'S' || i < run.i ? 'done' : i === run.i ? 'cur' : ''}"></i>`).join(''); }
       const n = ses.ctx.stops ? ses.ctx.stops.count : 0;
       $('sbStops').innerHTML = `멈춤 <i class="${n >= 1 ? 'on' : ''}"></i><i class="${n >= 2 ? 'on' : ''}"></i>`;
     } else {
@@ -496,7 +500,8 @@
       const fr = Math.abs(v) / lim; return [label, (signed && v > 0 ? '+' : '') + (unit === '°' ? Math.round(v) : U.fmt(v, 2)) + unit, fr < 0.6 ? 'ok' : fr < 1 ? 'warn' : 'bad', fr];
     };
     const stops = ['멈춤 없이 진행 (2회면 U)', `${n}회`, n === 0 ? 'ok' : n === 1 ? 'warn' : 'bad', n / 2];
-    const pos = (lab) => R_(lab || '위치 ±1m', L.posErr, L.posLim || 1, 'm');
+    const PT = '±' + f1(TOL.pos) + 'm';
+    const pos = (lab) => R_((lab || '위치 ±1m').replace('±1m', PT), L.posErr, L.posLim || TOL.pos, 'm');
     const alt = (lab) => R_(lab || '기준 고도 ±0.5m', L.altErr, L.altLim || 0.5, 'm', true);
     const hdg = (lab) => R_(lab || '기수 방향 ±15°', L.hdgErr, L.hdgLim || 15, '°', true);
     const prog = () => [`진행`, L.progress != null ? Math.round(U.clamp(L.progress, 0, 1) * 100) + '%' : '—', 'pend', U.clamp(L.progress || 0, 0, 1)];
@@ -504,7 +509,7 @@
       case 'hover': { const ok = st.t >= st.min; return [pos('정지 위치 ±1m'), alt(), hdg(), [`정지 ${st.min}초 이상`, f1(st.t) + '초', ok ? 'ok' : 'warn', U.clamp(st.t / st.min, 0, 1)]]; }
       case 'move': {
         const vert = st.vert; const name = DS.Exam.ptName(o.to);
-        return [pos('경로 이탈 ±1m'), alt(vert ? '대각선(45°) 경로 ±1m' : '고도 유지 ±0.5m'), hdg((o.hdg ? '측면 기수' : '기수 전방') + ' ±15°'), stops, [`${name} 지점 ${o.alongTol === 5 ? '전후 5m' : '±1m'} ${o.pass ? '통과' : '정지'}`, prog()[1], 'pend', prog()[3]]];
+        return [pos('경로 이탈 ±1m'), alt(vert ? '대각선(45°) 경로 ±1.0m' : '고도 유지 ±0.5m'), hdg((o.hdg ? '측면 기수' : '기수 전방') + ' ±15°'), stops, [`${name} 지점 ${o.alongTol === 5 ? '전후 5m' : '±1m'} ${o.pass ? '통과' : '정지'}`, prog()[1], 'pend', prog()[3]]];
       }
       case 'rotate': {
         const items = [pos('제자리 위치 ±1m'), alt(), [`${o.dir < 0 ? '좌' : '우'}로 ${st.total}° 회전`, Math.round(st.cum || 0) + '°', 'pend', U.clamp((st.cum || 0) / st.total, 0, 1)], R_('목표 방향 ±15°', L.hdgErr, 15, '°', true), stops];
@@ -531,7 +536,9 @@
     const on = !!(app.demo && ses && ses.phase === 'maneuver' && ses.current);
     box.hidden = !on; if (!on) return;
     const st = ses.current, run = ses.run, L = ses.ctx.live;
-    $('coStep').textContent = `단계 ${run.i + 1} / ${run.steps.length}`;
+    const ld = run.steps[0].lead ? 1 : 0;
+    $('coStep').textContent = st.lead ? '준비' : `단계 ${run.i + 1 - ld} / ${run.steps.length - ld}`;
+    if (st.lead) { const nx = run.steps[1]; const tt = '조작을 시작하면 평가가 시작됩니다'; if ($('coTitle').textContent !== tt) $('coTitle').textContent = tt; $('coList').innerHTML = `<li class="pend"><i></i><b>다음: ${esc(nx.text)}</b><span></span></li>`; const tp = COACH_TIP[nx.type] || ''; if ($('coTip').textContent !== tp) $('coTip').textContent = tp; return; }
     const title = st.liveText && st.type === 'postcheck' ? st.liveText() : st.text; if ($('coTitle').textContent !== title) $('coTitle').textContent = title;
     const items = coachItems(st, L, ses);
     $('coList').innerHTML = items.map(([l, v, c, fr]) => `<li class="${c}"><i></i><b>${esc(l)}</b><span>${esc(v)}</span><div class="co-bar"><u style="width:${Math.round(U.clamp(fr, 0, 1) * 100)}%"></u></div></li>`).join('');
@@ -554,7 +561,7 @@
       const run = ses.run; const nx = run.steps[run.i + 1];
       if (nx) {
         const tip = { rotate: nx.o.dir < 0 ? '러더를 왼쪽으로 꾸준히' : '러더를 오른쪽으로 꾸준히', move: '엘리베이터/에일러론을 목표 방향으로 일정하게', arc: '엘리베이터(전진)와 러더를 함께', land: '스로틀을 내려 수직 강하', climbBy: '스로틀을 올려 수직 상승', call: '“비상” 버튼(E 키)', postcheck: '전진부터 순서대로 스틱을 살짝' }[nx.type] || '';
-        msg = `정지 ${cur.min}초 충족 — 다음: ${nx.liveText && nx.type === 'postcheck' ? nx.text : nx.text}${tip ? ' (' + tip + ')' : ''}`;
+        msg = `${cur.lead ? '조작을 시작하세요' : `정지 ${cur.min}초 충족`} — 다음: ${nx.liveText && nx.type === 'postcheck' ? nx.text : nx.text}${tip ? ' (' + tip + ')' : ''}`;
       }
     }
     if (!msg) { app.stuckT = 0; return; }
@@ -603,7 +610,7 @@
     if (mi >= 0) { const sg = rc.segs[mi]; if (!sg) return; t0 = Math.max(rc.s[0][0], sg.t0 - 0.5); t1 = sg.t1 + 1; name = sg.name; }
     app.rp = { mi, t0, t1, t: t0, speed: 1, play: true, i: 0, gKey: null, failShown: false, fail: mi >= 0 ? rc.segs[mi].fail : null };
     hideAll(); app.state = 'replay'; app.paused = false;
-    $('hud').hidden = false; $('stepBar').hidden = true; $('btnCourse').hidden = $('btnDemoMenu').hidden = true; $('replayBar').hidden = false; $('coach').hidden = false;
+    $('hud').hidden = false; $('stepBar').hidden = true; $('replayBar').hidden = false; $('coach').hidden = false;
     $('rpTitle').textContent = '다시 보기 · ' + name + (app.rp.fail ? ' (불만족)' : '');
     $('rpJump').hidden = !app.rp.fail; $('rpPrev').hidden = $('rpNext').hidden = mi < 0;
     document.querySelectorAll('#rpSpeed button').forEach((b) => b.classList.toggle('sel', b.dataset.v === '1'));
@@ -658,7 +665,7 @@
   const oSave = (st) => { try { localStorage.setItem(OKEY, JSON.stringify(st)); } catch (e) { /* 무시 */ } };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   function openOralHub(mode) {
-    hideAll(); $('menu').hidden = false; $('oralHub').hidden = false;
+    pauseFor(); $('testPick').hidden = true; $('oralHub').hidden = false;
     app.oh = { cat: app.oh ? app.oh.cat : '전체' };
     if (mode === 'mock') ohStart(DS.Quiz.pick(), 'mock'); else ohHome();
   }
@@ -742,12 +749,12 @@
     const ref = ses.ctx.ref; const o = k.o || {}; let g = null;
     if (k.type === 'hover' && k === st) g = { kind: 'box', x: st.cx, y: st.altT, z: st.cz, hx: st.hx, hy: TOL.alt, hz: st.hz };
     else if (k.type === 'move') { const gm = k === st ? st : k.geom(ses.ctx, null); g = { kind: 'path', x0: gm.x0, z0: gm.z0, y0: gm.y0, x1: o.to.x, z1: o.to.z, y1: gm.y1, h: gm.vert ? TOL.diag / gm.cosA : TOL.alt, target: { x: o.to.x, y: gm.y1, z: o.to.z } }; }
-    else if (k.type === 'rotate') g = { kind: 'box', x: o.at.x, y: ref + (o.dy || 0), z: o.at.z, hx: 1, hy: TOL.alt, hz: 1 };
+    else if (k.type === 'rotate') g = { kind: 'box', x: o.at.x, y: ref + (o.dy || 0), z: o.at.z, hx: TOL.pos, hy: TOL.alt, hz: TOL.pos };
     else if (k.type === 'arc') g = { kind: 'arc', cx: o.c.x, cz: o.c.z, r: o.r, y: ref, h: TOL.alt };
-    else if (k.type === 'climb') { const lo = o.band === 'ref' ? ref - 0.5 : TOL.bandMin, hi = o.band === 'ref' ? ref + 0.5 : TOL.bandMax; g = { kind: 'box', x: o.at.x, y: (lo + hi) / 2, z: o.at.z, hx: 1, hy: (hi - lo) / 2, hz: 1, color: 0x7dffb0 }; }
+    else if (k.type === 'climb') { const lo = o.band === 'ref' ? ref - 0.5 : TOL.bandMin, hi = o.band === 'ref' ? ref + 0.5 : TOL.bandMax; g = { kind: 'box', x: o.at.x, y: (lo + hi) / 2, z: o.at.z, hx: TOL.pos, hy: (hi - lo) / 2, hz: TOL.pos, color: 0x7dffb0 }; }
     else if (k.type === 'land') g = { kind: 'box', x: o.pad.x, y: ref / 2, z: o.pad.z, hx: 1, hy: ref / 2, hz: 1, color: 0x7dffb0 };
-    else if (k.type === 'climbBy') g = { kind: 'box', x: o.at.x, y: ref + 2.5, z: o.at.z, hx: 1, hy: 0.5, hz: 1, color: 0x7dffb0 };
-    else if (k.type === 'postcheck' || k.type === 'call') g = { kind: 'box', x: st.cx != null ? st.cx : P.H.x, y: st.y0 || ref, z: st.cz != null ? st.cz : P.H.z, hx: 1, hy: 0.5, hz: 1 };
+    else if (k.type === 'climbBy') g = { kind: 'box', x: o.at.x, y: ref + 2.5, z: o.at.z, hx: TOL.pos, hy: 0.5, hz: TOL.pos, color: 0x7dffb0 };
+    else if (k.type === 'postcheck' || k.type === 'call') g = { kind: 'box', x: st.cx != null ? st.cx : P.H.x, y: st.y0 || ref, z: st.cz != null ? st.cz : P.H.z, hx: TOL.pos, hy: 0.5, hz: TOL.pos };
     else if (k.type === 'emergency') { const F = st.target || P.FL; g = { kind: 'path', x0: st.x0, z0: st.z0, y0: st.y0, x1: F.x, z1: F.z, y1: 0.2, h: 1.2, color: 0xff7a7a, target: { x: F.x, y: 0.1, z: F.z } }; }
     else if (k.type === 'transit') { const t = o.to === 'BD' ? (drone.pos.x < 0 ? P.B : P.D) : o.to; g = { kind: 'box', x: t.x, y: ref, z: t.z, hx: 1.2, hy: 0.6, hz: 1.2, color: 0xc7c7c7 }; }
     return { key, g };
@@ -797,9 +804,9 @@
   function hint(text, sec) { const h = $('hint'); h.textContent = text; h.hidden = false; clearTimeout(app.hintTo); app.hintTo = setTimeout(() => { h.hidden = true; }, (sec || 3) * 1000); }
 
   // ── 시험 모드: 구술 → 비행 전 점검 → 비행 ──
-  function pickTest() { hideAll(); $('menu').hidden = false; $('testPick').hidden = false; }
+  function pickTest() { pauseFor(); $('testPick').hidden = false; }
   function startExam() {
-    hideAll(); $('candModal').hidden = false; $('candCls').textContent = `무인멀티콥터 ${settings.cls}종`;
+    pauseFor(); $('testPick').hidden = true; $('reportModal').hidden = true; $('candModal').hidden = false; $('candCls').textContent = `무인멀티콥터 ${settings.cls}종`;
     const c = app.candidate || {}; $('candName').value = c.name || ''; $('candNo').value = c.no || ''; $('candOrg').value = c.org || '';
     setTimeout(() => $('candName').focus(), 50);
   }
@@ -1055,7 +1062,7 @@
   function startTour() {
     hideAll(); app.state = 'tour'; app.kind = 'tour';
     R.camMode = 'tour'; R.orbit.dist = 70; R.orbit.pitch = 0.6; R.showLabels = true; R.setLines(true);
-    $('hint').hidden = false; $('hint').textContent = '마우스로 끌어 돌리고 휠로 확대 · Esc 또는 클릭해서 메뉴로';
+    $('hint').hidden = false; $('hint').textContent = '마우스로 끌어 돌리고 휠로 확대 · Esc 또는 여기를 눌러 비행 화면으로';
     const back = (e) => { if (app.state !== 'tour') return; if (e.type === 'keydown' && e.code !== 'Escape') return; if (e.type === 'dblclick' || e.type === 'keydown') { window.removeEventListener('keydown', back); toMenu(); } };
     window.addEventListener('keydown', back); $('view').addEventListener('dblclick', back, { once: true });
     $('hint').style.pointerEvents = 'auto'; $('hint').onclick = () => { $('hint').style.pointerEvents = 'none'; toMenu(); };
@@ -1078,6 +1085,7 @@
 
   // ── 설정 ──
   function openSettings() {
+    pauseFor();
     const segSel = (id, v) => document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('sel', b.dataset.v === String(v)));
     segSel('sMode', inp.cfg.stickMode); segSel('sWind', settings.wind);
     $('sWindDir').value = settings.windDir; $('sRef').value = settings.ref; $('sRefV').textContent = f1(settings.ref) + ' m';
@@ -1102,7 +1110,7 @@
     { k: 'arm', t: '시동(ARM)에 쓸 버튼·스위치를 누르세요. 없으면 “건너뛰기” (스틱 시동·Space 사용).' },
     { k: 'call', t: '“비상” 구호에 쓸 버튼을 누르세요. 없으면 “건너뛰기” (E 키 사용).' },
   ] };
-  function openRc() { $('rcModal').hidden = false; wiz.on = false; $('rcWiz').hidden = true; segRc(); renderMapTable(); }
+  function openRc() { pauseFor(); $('rcModal').hidden = false; wiz.on = false; $('rcWiz').hidden = true; segRc(); renderMapTable(); }
   function segRc() { document.querySelectorAll('#rcMode button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === inp.cfg.stickMode)); }
   function rcLive(input) {
     const p = inp.getPad();
@@ -1189,7 +1197,7 @@
     document.querySelectorAll('#critCls button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === cls));
     const common = `<h4>공동사항 (별도 수치가 없는 모든 기동에 적용)</h4>
       <table><tr><th>항목</th><th>허용 범위</th><th>시뮬레이터 판정</th></tr>
-      <tr><td>기체 위치</td><td>규정 위치 ±1m (경로는 좌우·전후 각 1m, 폭 2m)</td><td>기체 중심 좌우·전후 각각 1m 초과 시 U</td></tr>
+      <tr><td>기체 위치</td><td>규정 위치 ±1m (경로는 좌우·전후 각 1m, 폭 2m)</td><td>허용 폭을 0.8배(±0.8m)로 좁혀 판정. 본체(스키드)가 범위 밖으로 완전히 나가면 U</td></tr>
       <tr><td>기준 고도</td><td>이륙 후 정지 호버링 고도 3~5m 선택, 허용 2.5~5.5m</td><td>이륙 정지 높이로 기준 고도 설정 (3~5m), 이후 ±0.5m</td></tr>
       <tr><td>기체 고도</td><td>스키드 기준 ±0.5m</td><td>대각선 경로는 경로까지 수직 거리 1m</td></tr>
       <tr><td>기수 방향</td><td>±15° (비상조작만 ±45°)</td><td>동일</td></tr>
@@ -1235,15 +1243,18 @@
   // ── UI 연결 ──
   function bindUI() {
     document.querySelectorAll('#clsPick .cls-card').forEach((b) => b.onclick = () => { setClass(+b.dataset.cls); renderMenu(); });
-    $('btnExam').onclick = () => { snd.init(); pickTest(); };
+    $('btnExam').onclick = () => { if (!leaveOk()) return; gearOpen(false); snd.init(); pickTest(); };
+    $('gearBtn').onclick = () => gearOpen($('gearMenu').hidden);
+    $('view').addEventListener('pointerdown', () => gearOpen(false));
+    $('gmClass').onclick = () => { if (app.kind === 'exam') { hint('시험 중에는 기체를 바꿀 수 없습니다', 3); return; } gearOpen(false); setClass(settings.cls === 1 ? 2 : 1); if (app.state !== 'flight') toMenu(); else if (app.seqRun) runSequence(!!app.demo); else if (app.course) startFlight('free'); else { drone.reset({ x: P.H.x, z: P.H.z }); R.clearTrail(); } hint(DS.PRESETS[settings.cls].label, 3); };
     document.querySelectorAll('#testPick [data-pick]').forEach((b) => b.onclick = () => { setClass(+b.dataset.pick); startExam(); });
     document.querySelectorAll('#tpTab button').forEach((b) => b.onclick = () => { document.querySelectorAll('#tpTab button').forEach((x) => x.classList.toggle('sel', x === b)); $('tpFlight').hidden = b.dataset.v !== 'flight'; $('tpOral').hidden = b.dataset.v !== 'oral'; });
     document.querySelectorAll('#testPick [data-oral]').forEach((b) => b.onclick = () => { $('testPick').hidden = true; openOralHub(b.dataset.oral); });
-    $('ohClose').onclick = () => { $('oralHub').hidden = true; $('menu').hidden = false; $('testPick').hidden = false; };
+    $('ohClose').onclick = () => { $('oralHub').hidden = true; $('testPick').hidden = false; };
     $('btnPractice').onclick = () => { snd.init(); openPractice(); };
-    $('btnFree').onclick = () => { snd.init(); startFlight('free'); };
-    $('btnCourse').onclick = () => openCourses('go');
-    $('btnDemoMenu').onclick = () => openCourses('demo');
+    $('btnFree').onclick = () => { if (!leaveOk()) return; gearOpen(false); snd.init(); toMenu(); hint('자유 비행 — 시동: Space / 조종기 시동 버튼', 3); };
+    $('btnCourse').onclick = () => { if (!leaveOk()) return; gearOpen(false); if (app.state !== 'flight') toMenu(); openCourses('go'); };
+    $('btnDemoMenu').onclick = () => { if (!leaveOk()) return; gearOpen(false); if (app.state !== 'flight') toMenu(); openCourses('demo'); };
     $('courseFree').onclick = () => { $('courseModal').hidden = true; app.paused = false; app.coursePause = false; $('pauseModal').hidden = true; if (app.state !== 'flight' || app.course || app.ses) startFlight('free'); hint('자유 비행 — 시동: Space / 조종기 시동 버튼', 3); };
     $('btnAids').onclick = toggleAids;
     $('replayAll').onclick = () => startReplay(-1);
@@ -1262,11 +1273,11 @@
     $('coMin').onclick = () => { const c = $('coach'); c.classList.toggle('min'); $('coMin').textContent = c.classList.contains('min') ? '+' : '−'; try { localStorage.setItem('dps.coachMin', c.classList.contains('min') ? '1' : ''); } catch (e) { /* 무시 */ } };
     try { if (localStorage.getItem('dps.coachMin')) { $('coach').classList.add('min'); $('coMin').textContent = '+'; } } catch (e) { /* 무시 */ }
     $('seqGo').onclick = () => runSequence(false);
-    $('btnTour').onclick = startTour;
-    $('btnRc').onclick = openRc; $('btnSettings').onclick = openSettings;
-    $('btnCriteria').onclick = () => { renderCriteria(settings.cls); $('criteriaModal').hidden = false; };
+    $('btnTour').onclick = () => { if (!leaveOk()) return; gearOpen(false); startTour(); };
+    $('btnRc').onclick = () => { gearOpen(false); openRc(); }; $('btnSettings').onclick = () => { gearOpen(false); openSettings(); };
+    $('btnCriteria').onclick = () => { gearOpen(false); pauseFor(); renderCriteria(settings.cls); $('criteriaModal').hidden = false; };
     document.querySelectorAll('#critCls button').forEach((b) => b.onclick = () => renderCriteria(+b.dataset.v));
-    document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { b.closest('.modal').hidden = true; if (app.coursePause) { app.paused = false; app.coursePause = false; } else if (app.paused) $('pauseModal').hidden = false; });
+    document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { b.closest('.modal').hidden = true; if (b.closest('#candModal') && app.state !== 'flight') { toMenu(); return; } if (app.coursePause) { app.paused = false; app.coursePause = false; } else if (app.paused) $('pauseModal').hidden = false; });
     // 설정
     document.querySelectorAll('#sMode button').forEach((b) => b.onclick = () => { inp.setStickMode(+b.dataset.v); openSettings(); renderMenu(); });
     document.querySelectorAll('#sWind button').forEach((b) => b.onclick = () => { settings.wind = +b.dataset.v; saveSettings(); applyWind(); openSettings(); });

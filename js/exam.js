@@ -65,11 +65,13 @@
         this.altT = o.dy === 'arrival' ? s.y : altOf(ctx, o.dy);
         this.hdg = o.hdg || 0; this.min = o.min || TOL.hover;
         this.t = (o.inherit && ctx.carryHover != null) ? ctx.carryHover : 0;
+        if (this.lead) this.t = this.min;   // 준비 단계: 정지 시간을 요구하지 않고, 조작을 시작하면 바로 다음 단계
         this.ref0 = o.zone ? { x: s.x, y: this.altT, z: s.z } : { x: this.cx, y: this.altT, z: this.cz };
         ctx.carryHover = null;
       },
       update(dt, s, ctx) {
         this.t += dt; ctx.live.hoverT = this.t; ctx.live.hoverReq = this.min;
+        if (this.lead) return null;        // 조작 시작 전에는 평가하지 않음
         return boxCheck(ctx, s, this.cx, this.cz, this.hx, this.hz, this.altT, this.hdg);
       },
       startCheck() { return false; },
@@ -110,7 +112,7 @@
         L.altErr = vErr; L.altLim = vTol; trackMax(ctx.run, 'alt', vErr);
         L.hdgErr = U.angDiff(s.yaw, this.hdg); L.hdgLim = TOL.hdg; trackMax(ctx.run, 'hdg', L.hdgErr);
         L.progress = U.clamp(p / this.L, 0, 1.2); L.hoverT = null;
-        if (Math.abs(lat) > TOL.pos) return `경로 이탈: 스키드 기준 ${f1(Math.abs(lat))}m (허용 ±1.0m)`;
+        if (Math.abs(lat) > TOL.pos) return `경로 이탈: 스키드 기준 ${f1(Math.abs(lat))}m (허용 ±${f1(TOL.pos)}m)`;
         if (Math.abs(vErr) > vTol) return this.vert ? `대각선 경로 이탈 ${f1(Math.abs(vErr))}m (허용 1.0m)` : `고도 ${vErr > 0 ? '상승' : '하강'} ${f1(Math.abs(vErr))}m (허용 ±0.5m)`;
         if (Math.abs(L.hdgErr) > TOL.hdg) return `기수방향 편향 ${Math.round(Math.abs(L.hdgErr))}° (허용 ±15°)`;
         if (p < -TOL.pos) return '진행 방향 반대로 이동 (경로 이탈)';
@@ -172,7 +174,7 @@
         L.hdgErr = U.angDiff(s.yaw, hT); L.hdgLim = TOL.hdg; trackMax(ctx.run, 'hdg', L.hdgErr);
         L.progress = U.clamp(this.phi / 360, 0, 1.2); L.hoverT = null;
         L.target = hT;
-        if (Math.abs(rad) > TOL.pos) return `원주 경로 이탈: 스키드 기준 ${f1(Math.abs(rad))}m (허용 ±1.0m)`;
+        if (Math.abs(rad) > TOL.pos) return `원주 경로 이탈: 스키드 기준 ${f1(Math.abs(rad))}m (허용 ±${f1(TOL.pos)}m)`;
         if (Math.abs(L.altErr) > TOL.alt) return `고도 ${L.altErr > 0 ? '상승' : '하강'} ${f1(Math.abs(L.altErr))}m (허용 ±0.5m)`;
         if (Math.abs(L.hdgErr) > TOL.hdg) return `기수가 진행 방향과 불일치 ${Math.round(Math.abs(L.hdgErr))}° (허용 ±15°)`;
         if (this.phi < -10) return '원주 진행 방향 오류';
@@ -341,7 +343,7 @@
           const lat = beyond(-dx * this.uz + dz * this.ux, skidExt(s, -this.uz, this.ux)), p = dx * this.ux + dz * this.uz;
           L.posErr = Math.abs(lat); L.posLim = TOL.pos; trackMax(ctx.run, 'pos', lat);
           L.progress = U.clamp(p / this.L, 0, 1.2);
-          if (!this.touched && Math.abs(lat) > TOL.pos) return `비상 강하 경로 이탈: 스키드 기준 ${f1(Math.abs(lat))}m (허용 ±1.0m)`;
+          if (!this.touched && Math.abs(lat) > TOL.pos) return `비상 강하 경로 이탈: 스키드 기준 ${f1(Math.abs(lat))}m (허용 ±${f1(TOL.pos)}m)`;
           if (p > this.L + FIELD.padHalf + 1.5) return '비상착륙장(F)을 지나침';
         }
         L.altErr = null;
@@ -565,6 +567,8 @@
       ctx.run = this; ctx.requireMode = null; ctx.stops = new StopTracker(); ctx.live = {};
       if (def.side === 'motion') { this.side = 0; this.variants = { '-1': def.build(-1, ctx), '1': def.build(1, ctx) }; this.pref = ctx.pref && ctx.pref[def.id]; this.steps = this.variants[String(this.pref || 1)]; }
       else { this.side = def.side === 'pos' ? (s.x < 0 ? -1 : 1) : 1; this.steps = def.build(this.side, ctx); }
+      // 연습: 첫 정지 단계는 평가하지 않는 준비 단계로 — 조작이 시작될 때부터 평가
+      if (ctx.skipLead) for (const list of (this.variants ? Object.values(this.variants) : [this.steps])) if (list.length > 1 && list[0].type === 'hover' && list[0].o.inherit) list[0].lead = true;
       this.i = 0; this.steps[0].begin(s, ctx);
       this.events = [];
     }
@@ -576,6 +580,7 @@
     }
     advance(side, s) {
       if (side != null && this.side === 0) { this.side = side; this.steps = this.variants[String(side)]; }
+      if (this.steps[this.i].lead) { this.t = 0; this.max = {}; this.maxAt = {}; }
       this.i++; this.ctx.live = {}; this.ctx.stops.reset(); this.steps[this.i].begin(s, this.ctx);
       this.events.push({ type: 'step', i: this.i, text: this.steps[this.i].text });
     }
@@ -624,7 +629,7 @@
   function adviseRun(r, ctx) {
     const n = r.notes.slice(); const m = r.max, at = r.maxAt;
     const emerg = r.def.id === 'emergency1';
-    if ((m.pos || 0) >= 0.7 && m.pos <= 1) n.push(`위치 오차 최대 ${U.fmt(m.pos, 2)}m (허용 1m의 ${Math.round(m.pos * 100)}%) — ‘${at.pos}’`);
+    if ((m.pos || 0) >= 0.7 * TOL.pos && m.pos <= TOL.pos) n.push(`위치 오차 최대 ${U.fmt(m.pos, 2)}m (허용 ${f1(TOL.pos)}m의 ${Math.round(m.pos / TOL.pos * 100)}%) — ‘${at.pos}’`);
     if ((m.alt || 0) >= 0.35 && m.alt <= 0.5) n.push(`고도 오차 최대 ${U.fmt(m.alt, 2)}m (허용 ±0.5m 기준 ${Math.round(m.alt / 0.5 * 100)}%) — ‘${at.alt}’`);
     const hl = emerg ? TOL.hdgEmerg : TOL.hdg;
     if ((m.hdg || 0) >= hl * 0.7 && m.hdg <= hl) n.push(`기수 편향 최대 ${Math.round(m.hdg)}° (허용 ±${hl}°) — ‘${at.hdg}’`);
@@ -641,7 +646,7 @@
       this.ctx = {
         cls: this.cls, ref: opt.ref || 4, norm: { d: 0, t: 0 }, defaultNormal: opt.normalSpeed || 1.0,
         carryHover: null, requireMode: null, live: {}, preT: 0, timeLimit: this.mode === 'exam', tookOff: false,
-        pref: opt.pref || null, postOrder: !!opt.postOrder,
+        pref: opt.pref || null, postOrder: !!opt.postOrder, skipLead: !!opt.skipLead,
         normalSpeed() { return this.norm.t >= 6 ? Math.max(0.6, this.norm.d / this.norm.t) : this.defaultNormal; },
       };
       this.idx = 0; this.results = []; this.phase = 'idle'; this.run = null; this.after = null; this.time = 0; this.events = [];
@@ -651,7 +656,7 @@
     start(s) { this.idx = 0; this.results = []; this.begin(s); }
     begin(s) {
       this.phase = 'maneuver'; this.run = new Run(this.def(), this.ctx, s);
-      this.events.push({ type: 'maneuver', idx: this.idx, name: this.def().name, text: this.run.step.text });
+      this.events.push({ type: 'maneuver', idx: this.idx, name: this.def().name, text: (this.run.step.lead ? this.run.steps[1] : this.run.step).text });
     }
     // 기동 시작 상태 (재배치·연습용)
     startState(i) {

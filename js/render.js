@@ -378,23 +378,30 @@
       const THREE = T(); const G = this.guide;
       while (G.children.length) { const c = G.children.pop(); c.geometry && c.geometry.dispose(); }
       if (!g) return;
-      const m = new THREE.MeshBasicMaterial({ color: g.color || 0x4fd1ff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
-      const em = new THREE.LineBasicMaterial({ color: g.color || 0x4fd1ff, transparent: true, opacity: 0.6 });
+      const m = new THREE.MeshBasicMaterial({ color: g.color || 0x1e90ff, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+      const em = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false });
+      // 바닥에 허용범위 그림자(발자국)를 진하게 깔아 위치를 알아보기 쉽게
+      const fm = new THREE.MeshBasicMaterial({ color: g.color || 0x1565ff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+      const W = g.w || DS.TOL.pos;
+      const foot = (geo, pos, rotY) => { const f = new THREE.Mesh(geo, fm); f.rotation.x = -Math.PI / 2; if (rotY) f.rotation.z = rotY; f.position.copy(pos); f.position.y = 0.04; G.add(f); };
       const addBox = (geo, pos, rotY, rotZ) => {
         const mesh = new THREE.Mesh(geo, m); mesh.position.copy(pos); if (rotY) mesh.rotation.y = rotY; if (rotZ) mesh.rotation.z = rotZ; G.add(mesh);
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), em); e.position.copy(pos); e.rotation.copy(mesh.rotation); G.add(e);
       };
-      if (g.kind === 'box') addBox(new THREE.BoxGeometry(g.hx * 2, g.hy * 2, g.hz * 2), v3(g.x, g.y, g.z));
+      if (g.kind === 'box') { addBox(new THREE.BoxGeometry(g.hx * 2, g.hy * 2, g.hz * 2), v3(g.x, g.y, g.z)); foot(new THREE.PlaneGeometry(g.hx * 2, g.hz * 2), v3(g.x, 0, g.z)); }
       if (g.kind === 'path') {
         const dx = g.x1 - g.x0, dz = g.z1 - g.z0, dy = g.y1 - g.y0, L = Math.hypot(dx, dz);
         const len3 = Math.hypot(L, dy);
-        const geo = new THREE.BoxGeometry(2, g.h * 2, len3);
+        const geo = new THREE.BoxGeometry(W * 2, g.h * 2, len3);
+        foot(new THREE.PlaneGeometry(W * 2, L), v3((g.x0 + g.x1) / 2, 0, (g.z0 + g.z1) / 2), Math.atan2(dx, dz));
         const mesh = new THREE.Mesh(geo, m); mesh.position.copy(v3((g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2, (g.z0 + g.z1) / 2));
         const yaw = Math.atan2(dx, dz); mesh.rotation.order = 'YXZ'; mesh.rotation.y = -yaw; mesh.rotation.x = Math.atan2(dy, L);
         G.add(mesh); const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), em); e.position.copy(mesh.position); e.rotation.copy(mesh.rotation); G.add(e);
       }
       if (g.kind === 'arc') {
-        const geo = new THREE.RingGeometry(g.r - 1, g.r + 1, 96); const mesh = new THREE.Mesh(geo, m); mesh.rotation.x = -Math.PI / 2; mesh.position.copy(v3(g.cx, g.y, g.cz)); G.add(mesh);
+        const geo = new THREE.RingGeometry(g.r - W, g.r + W, 96);
+        { const f = new THREE.Mesh(geo, fm); f.rotation.x = -Math.PI / 2; f.position.copy(v3(g.cx, 0.04, g.cz)); G.add(f); }
+        for (const rr of [g.r - W, g.r + W]) for (const dy of [-g.h, g.h]) { const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(v3(g.cx + Math.cos(a) * rr, g.y + dy, g.cz + Math.sin(a) * rr)); } G.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), em)); } const mesh = new THREE.Mesh(geo, m); mesh.rotation.x = -Math.PI / 2; mesh.position.copy(v3(g.cx, g.y, g.cz)); G.add(mesh);
         for (const dy of [-g.h, g.h]) { const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(v3(g.cx + Math.cos(a) * g.r, g.y + dy, g.cz + Math.sin(a) * g.r)); } G.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), em)); }
       }
       if (g.target) {

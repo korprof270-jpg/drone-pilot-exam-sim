@@ -93,8 +93,9 @@
     const parts = { props: [], arms: [], motors: [], locks: [], battery: null, skid: null, gps: null };
     const hy = (P.frame ? (P.frame.hy || 0.47) : 0.5) * s;   // 몸체 중심 높이 (스키드 바닥 기준)
     // 몸체 중심 → 모터 축 수평 거리. 기체 크기가 주어지면 모터 바깥 끝이 가로·세로 L·W 에 맞게
+    const n = P.rotors;
     const motorOut = 0.067 * s;
-    const armLen = P.frame ? (P.frame.L / 2 - motorOut) / Math.SQRT1_2 : P.span / 2 - P.propR;
+    const armLen = P.frame ? (n === 6 ? P.frame.L / 2 - motorOut : (P.frame.L / 2 - motorOut) / Math.SQRT1_2) : P.span / 2 - P.propR;
     const armY = hy + 0.02 * s;
 
     // ── 몸체 ──
@@ -137,9 +138,10 @@
     gps.position.set(0, hy + 0.02 * s, 0.24 * s); body.add(gps); parts.gps = gps;
 
     // ── 암·모터·프로펠러 ──
-    const front = [], rear = []; const n = P.rotors;
+    const front = [], rear = [];
     for (let i = 0; i < n; i++) {
-      const a = Math.PI / 4 + i * (Math.PI * 2 / n);
+      const a = (n === 6 ? Math.PI / 6 : Math.PI / 4) + i * (Math.PI * 2 / n);   // 헥사: 앞 ±30°, 옆 ±90°, 뒤 ±150°
+      const isRear = Math.cos(a) < -0.2;
       const isFront = Math.cos(a) > 0.2; // 위쪽(-z) = 기수
       const arm = new THREE.Group(); arm.position.set(0, armY, 0); arm.rotation.y = -a; body.add(arm);
       // 접이식 관절 (몸체 쪽)
@@ -159,7 +161,7 @@
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06 * s, 0.004 * s, 6, 32), isFront ? M.orange : M.frame); ring.rotation.x = Math.PI / 2; ring.position.y = 0.06 * s; motor.add(ring);
       // 모터 아래 LED (앞 빨강 상시 / 뒤 초록 점멸)
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.018 * s, 12, 8), new THREE.MeshBasicMaterial({ color: isFront ? 0xff2a2a : 0x22ff66 }));
-      led.position.set(0, -0.045 * s, -armLen - 0.02 * s); arm.add(led); (isFront ? front : rear).push(led);
+      led.position.set(0, -0.045 * s, -armLen - 0.02 * s); arm.add(led); if (isFront) front.push(led); else if (isRear) rear.push(led); else led.visible = false;
       const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: isFront ? 0xff2020 : 0x20ff60, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }));
       g.scale.setScalar(isFront ? 0.32 : 0.45); led.add(g);
       // 프로펠러 (2엽 접이식)
