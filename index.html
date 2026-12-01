@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>드론 실기 시뮬레이터</title>
+<meta name="description" content="무인멀티콥터 1종·2종 조종자 증명 실기시험 시뮬레이터 — 조종기 연결, 시험장 규격, 기동별 실시간 S/U 판정">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+:root {
+  --bg: #0b1017; --glass: rgba(14, 20, 30, 0.78); --glass2: rgba(22, 30, 44, 0.9); --line: rgba(160, 190, 230, 0.16);
+  --fg: #eef3fa; --muted: #93a2b8; --accent: #3ea7ff; --accent2: #7cd3ff; --ok: #34d17c; --warn: #ffb547; --bad: #ff5468;
+  --s: #2ecf7a; --u: #ff4d61; --chip: rgba(255,255,255,0.07);
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+#view { position: fixed; inset: 0; }
+#view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.panel { background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+.btn { border: 1px solid var(--line); background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px 14px; font-weight: 700; transition: background .15s, border-color .15s, transform .05s; }
+.btn:hover { background: rgba(255,255,255,0.12); border-color: rgba(160,190,230,0.35); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: linear-gradient(180deg, #3aa4ff, #1f7ee0); border-color: #4fb0ff; color: #fff; }
+.btn.primary:hover { background: linear-gradient(180deg, #52b0ff, #2a88ea); }
+.btn.danger { background: rgba(255,84,104,0.16); border-color: rgba(255,84,104,0.5); }
+.btn.ok { background: rgba(52,209,124,0.16); border-color: rgba(52,209,124,0.5); }
+.btn.small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.btn.sel { border-color: var(--accent); background: rgba(62,167,255,0.18); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.chip.on .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.chip.warn .dot { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.chip.bad .dot { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+h1, h2, h3 { margin: 0; }
+.scroll { overflow: auto; scrollbar-width: thin; }
+
+/* ── 메인 메뉴 ── */
+#menu { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(340px, 470px) 1fr minmax(280px, 340px); gap: 18px; padding: 22px; pointer-events: none; }
+#menu > * { pointer-events: auto; }
+.brand { padding: 22px; display: flex; flex-direction: column; gap: 16px; align-self: start; max-height: calc(100vh - 44px); overflow: auto; }
+.brand .eyebrow { font-size: 12px; letter-spacing: .18em; color: var(--accent2); font-weight: 700; }
+.brand h1 { font-size: 30px; font-weight: 900; line-height: 1.15; letter-spacing: -0.02em; }
+.brand p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.cls-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cls-card { text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); }
+.cls-card b { display: block; font-size: 20px; font-weight: 900; }
+.cls-card span { font-size: 12.5px; color: var(--muted); line-height: 1.45; display: block; margin-top: 4px; }
+.cls-card.sel { border-color: var(--accent); background: rgba(62,167,255,0.14); box-shadow: inset 0 0 0 1px var(--accent); }
+.menu-actions { display: grid; gap: 8px; }
+.menu-actions .btn { text-align: left; display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.menu-actions .btn small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+.menu-actions .btn.primary small { color: rgba(255,255,255,0.8); }
+.ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,0.08); flex: none; font-size: 17px; }
+.side { align-self: start; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 44px); }
+.side .panel { padding: 16px; }
+.side h3 { font-size: 13px; letter-spacing: .08em; color: var(--muted); margin-bottom: 10px; }
+.hist { display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-height: 260px; }
+.hist div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); }
+.tag-s { color: var(--s); font-weight: 900; } .tag-u { color: var(--u); font-weight: 900; }
+.kbd { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 12.5px; color: var(--muted); }
+
+/* ── 모달 공통 ── */
+.modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(4,8,14,0.55); z-index: 40; padding: 16px; }
+.modal .box { width: min(760px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.modal .hd { padding: 18px 20px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); }
+.modal .hd h2 { font-size: 19px; font-weight: 900; }
+.modal .bd { padding: 16px 20px; overflow: auto; }
+.modal .ft { padding: 12px 20px 18px; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--line); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.field label { color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 8px 12px; font-weight: 700; font-size: 13px; }
+.seg button.sel { background: rgba(62,167,255,0.22); color: #fff; }
+select, input[type=text], input[type=number] { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--fg); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; font-size: 14px; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* ── 기동 선택 ── */
+.mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.mcard { text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); display: flex; flex-direction: column; gap: 6px; }
+.mcard:hover { border-color: var(--accent); background: rgba(62,167,255,0.1); }
+.mcard .n { font-family: var(--mono); color: var(--accent2); font-size: 12px; }
+.mcard b { font-size: 16px; }
+.mcard span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+/* ── HUD ── */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#hud .panel { pointer-events: auto; }
+.hud-top { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+#mcardHud { width: min(420px, 44vw); padding: 14px 16px; }
+#mcardHud .cls { font-size: 12px; color: var(--accent2); font-weight: 700; letter-spacing: .05em; display: flex; justify-content: space-between; gap: 8px; }
+#mcardHud h2 { font-size: 21px; font-weight: 900; margin: 4px 0 8px; display: flex; align-items: center; gap: 8px; }
+#mcardHud .now { font-size: 15px; font-weight: 700; line-height: 1.45; padding: 9px 11px; border-radius: 9px; background: rgba(62,167,255,0.14); border: 1px solid rgba(62,167,255,0.35); }
+#steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); max-height: 30vh; overflow: auto; }
+#steps li { display: flex; gap: 8px; align-items: baseline; }
+#steps li::before { content: '○'; flex: none; width: 14px; }
+#steps li.done { color: #9fdcbc; } #steps li.done::before { content: '✓'; color: var(--ok); }
+#steps li.cur { color: var(--fg); font-weight: 700; } #steps li.cur::before { content: '▶'; color: var(--accent); }
+.status-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px 10px; }
+#mapBox { padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#minimap { width: 170px; height: 340px; display: block; }
+.hud-bottom { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+#telem { padding: 12px 14px; display: grid; grid-template-columns: auto auto; gap: 4px 16px; font-size: 13px; min-width: 230px; }
+#telem .k { color: var(--muted); }
+#telem .v { font-family: var(--mono); font-weight: 600; text-align: right; }
+#telem .big { font-size: 22px; }
+#gauges { padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; width: min(520px, 46vw); }
+.gauge { display: grid; grid-template-columns: 54px 1fr 70px; align-items: center; gap: 8px; font-size: 12.5px; margin: 3px 0; }
+.gauge .lab { color: var(--muted); font-weight: 700; }
+.gauge .val { font-family: var(--mono); text-align: right; font-size: 12.5px; }
+.bar { position: relative; height: 10px; border-radius: 6px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.bar i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--ok); }
+.bar.c::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: rgba(255,255,255,0.5); }
+.ring { width: 76px; height: 76px; position: relative; display: grid; place-items: center; }
+.ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ring .t { text-align: center; line-height: 1.1; }
+.ring .t b { font-family: var(--mono); font-size: 18px; display: block; }
+.ring .t span { font-size: 10.5px; color: var(--muted); }
+.stops { display: flex; gap: 4px; justify-content: center; margin-top: 4px; font-size: 11px; color: var(--muted); align-items: center; }
+.stops i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-block; }
+.stops i.on { background: var(--warn); border-color: var(--warn); }
+#sticks { padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+.stick { width: 72px; height: 72px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); position: relative; }
+.stick::before, .stick::after { content: ''; position: absolute; background: rgba(255,255,255,0.12); }
+.stick::before { left: 50%; top: 6px; bottom: 6px; width: 1px; } .stick::after { top: 50%; left: 6px; right: 6px; height: 1px; }
+.stick i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); left: 50%; top: 50%; }
+.stick-lab { font-size: 10.5px; color: var(--muted); text-align: center; margin-top: 3px; }
+.checks { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.checks span { font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); color: var(--muted); }
+.checks span.on { background: rgba(52,209,124,0.2); color: #a8f0c8; }
+
+/* 판정 토스트 */
+#toast { position: fixed; left: 50%; top: 28%; transform: translate(-50%, -50%) scale(0.9); opacity: 0; transition: opacity .25s, transform .25s; z-index: 30; pointer-events: none; text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#toast .mark { font-size: 96px; font-weight: 900; line-height: 1; font-family: var(--mono); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+#toast .lbl { font-size: 22px; font-weight: 900; margin-top: 6px; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+#toast .why { font-size: 15px; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,0.55); display: inline-block; max-width: 70vw; }
+#toast.s .mark { color: var(--s); } #toast.u .mark { color: var(--u); }
+#callFlash { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); font-size: 40px; font-weight: 900; color: #fff; background: rgba(255,60,80,0.85); padding: 6px 26px; border-radius: 14px; z-index: 31; pointer-events: none; }
+#pipFrame { position: fixed; z-index: 11; border: 2px solid rgba(124,211,255,0.85); border-radius: 10px; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+#pipFrame span { position: absolute; left: 6px; top: 4px; font-size: 11.5px; font-weight: 700; background: rgba(10,16,26,0.7); padding: 2px 7px; border-radius: 6px; }
+#orbitHelp { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 12; padding: 6px 12px; font-size: 13px; font-weight: 700; display: flex; align-items: center; }
+#hint { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 12; padding: 8px 14px; font-size: 14px; font-weight: 700; pointer-events: none; text-align: center; }
+
+/* 비행 전 점검 */
+#pre { position: fixed; right: 16px; top: 16px; bottom: 16px; width: min(420px, 92vw); z-index: 20; display: flex; flex-direction: column; }
+#pre .hd { padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+#pre .bd { padding: 12px 14px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+#pre .ft { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+.ins { border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; background: rgba(255,255,255,0.03); }
+.ins.cur { border-color: var(--accent); background: rgba(62,167,255,0.1); }
+.ins .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; cursor: pointer; }
+.ins .d { font-size: 12.5px; color: var(--muted); margin: 6px 0 8px; line-height: 1.5; }
+.ins .res { font-size: 12px; font-weight: 900; }
+.ins .meas { font-family: var(--mono); font-size: 13px; padding: 6px 8px; border-radius: 7px; background: rgba(0,0,0,0.3); margin-bottom: 8px; }
+
+/* 결과표 */
+.rep-head { display: flex; align-items: center; gap: 16px; padding: 4px 0 12px; }
+.verdict { font-size: 34px; font-weight: 900; padding: 6px 18px; border-radius: 12px; }
+.verdict.s { color: var(--s); background: rgba(46,207,122,0.12); border: 1px solid rgba(46,207,122,0.4); }
+.verdict.u { color: var(--u); background: rgba(255,77,97,0.12); border: 1px solid rgba(255,77,97,0.4); }
+table.rep { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.rep th, table.rep td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.rep th { color: var(--muted); font-size: 12px; font-weight: 700; }
+table.rep td.r { font-weight: 900; font-family: var(--mono); font-size: 16px; text-align: center; width: 44px; }
+table.rep tr.sec td { background: rgba(255,255,255,0.04); font-weight: 900; color: var(--accent2); font-size: 12.5px; letter-spacing: .04em; }
+.rep-grid { display: grid; grid-template-columns: 1fr 200px; gap: 16px; }
+#repMap { width: 200px; height: 400px; border-radius: 10px; background: #1a2a1a; }
+
+/* 조종기 설정 */
+.axes { display: grid; gap: 6px; }
+.axrow { display: grid; grid-template-columns: 54px 1fr 64px; gap: 8px; align-items: center; font-size: 12.5px; font-family: var(--mono); }
+.axrow .bar i { background: var(--accent); }
+.wiz { padding: 14px; border-radius: 12px; border: 1px dashed rgba(62,167,255,0.5); background: rgba(62,167,255,0.08); font-weight: 700; line-height: 1.5; }
+.maprow { display: grid; grid-template-columns: 110px 1fr 1fr auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+.crit h4 { margin: 14px 0 6px; font-size: 15px; color: var(--accent2); }
+.crit ol, .crit ul { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; color: #d4dcea; }
+.crit table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.crit td, .crit th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+
+/* 터치 스틱 */
+.tstick { position: fixed; bottom: 26px; width: 150px; height: 150px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); z-index: 15; touch-action: none; }
+.tstick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(62,167,255,0.6); }
+#tsL { left: 26px; } #tsR { right: 26px; }
+.tbtns { position: fixed; bottom: 190px; right: 26px; display: flex; flex-direction: column; gap: 8px; z-index: 15; }
+
+
+/* 첫 화면 */
+#menu { display: grid !important; place-items: center; grid-template-columns: 1fr !important; overflow: auto; }
+#menu[hidden] { display: none !important; }
+.home { width: min(560px, calc(100vw - 32px)); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+.home .eyebrow { font-size: 12.5px; letter-spacing: .14em; color: var(--accent2); font-weight: 700; }
+.home h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.2; margin-top: -8px; }
+.home-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mode-card { text-align: left; padding: 22px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 8px; min-height: 132px; transition: background .15s, border-color .15s, transform .08s; }
+.mode-card b { font-size: 22px; font-weight: 900; }
+.mode-card span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.mode-card:hover { background: rgba(255,255,255,0.11); border-color: rgba(160,190,230,0.4); }
+.mode-card:active { transform: translateY(1px); }
+.mode-card.primary { background: linear-gradient(180deg, #3aa4ff, #1f7ee0); border-color: #4fb0ff; }
+.mode-card.primary span { color: rgba(255,255,255,0.85); }
+.home-tools { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12.5px; }
+.home-tools button { border: 0; background: none; padding: 2px 0; color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.home-tools button:hover { color: var(--fg); text-decoration: underline; }
+#padStatus { margin-left: auto; }
+#padStatus .chip { font-size: 11.5px; padding: 2px 8px; }
+@media (max-width: 520px) { .home-modes { grid-template-columns: 1fr; } .mode-card { min-height: 0; } #padStatus { margin-left: 0; } }
+/* 시점 선택 (우측 상단) */
+#camPanel { position: absolute; top: 14px; right: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; z-index: 2; }
+#camPanel .seg button { padding: 6px 10px; font-size: 12.5px; }
+.cp-row { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+#cpTime { font-size: 12px; color: var(--muted); white-space: nowrap; }
+#btnPip2.sel { border-color: var(--accent); background: rgba(62,167,255,0.18); }
+/* 눈으로 보는 조종 화면: 정보 패널 숨김 */
+body.clean #mcardHud, body.clean #chips, body.clean #mapBox, body.clean .hud-bottom { display: none !important; }
+body:not(.clean) #mapBox { margin-top: 92px; }
+
+/* 코스 연습 */
+.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.ccard { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: rgba(255,255,255,0.04); display: flex; flex-direction: column; gap: 8px; }
+.ccard .n { font-family: var(--mono); color: var(--accent2); font-size: 12px; }
+.ccard b { font-size: 16px; }
+.ccard p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; flex: 1; }
+.ccard .row { gap: 6px; }
+.ccard .best { font-size: 11.5px; font-weight: 700; }
+#btnCourse { width: 100%; }
+#demoBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 8px 6px 12px; display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: 14px; z-index: 2; }
+#demoBar .seg button { padding: 5px 9px; font-size: 12px; }
+.dot-live { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 8px var(--bad); animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .dot-live { animation: none; } }
+#courseEnd { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 12px 14px; display: flex; gap: 14px; align-items: center; width: min(760px, calc(100vw - 32px)); z-index: 3; }
+#courseEnd #ceMark { font-size: 40px; font-weight: 900; line-height: 1; }
+#courseEnd #ceBtns { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { #courseEnd { flex-wrap: wrap; } #courseEnd #ceBtns { margin-left: 0; } #demoBar { top: 120px; flex-wrap: wrap; justify-content: center; } }
+
+/* 코스 진행·정지 표시 */
+#stepBar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 8px 14px 8px 8px; width: min(620px, calc(100vw - 32px)); z-index: 1; }
+body:not(.clean) #stepBar { display: none; }
+#stepBar[hidden] { display: none; }
+.sb-ring { width: 64px; height: 64px; position: relative; flex: none; display: grid; place-items: center; }
+.sb-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.sb-t { text-align: center; line-height: 1; }
+.sb-t b { font-family: var(--mono); font-size: 17px; display: block; }
+.sb-t span { font-size: 10.5px; color: var(--muted); }
+.sb-ring.done .sb-t b { color: var(--ok); }
+.sb-mid { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.sb-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--accent2); }
+.sb-step { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.sb-dots i { width: 16px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.14); }
+.sb-dots i.done { background: var(--ok); }
+.sb-dots i.cur { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.sb-state { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; flex: none; }
+.sb-stops { font-size: 11px; color: var(--muted); display: flex; gap: 3px; align-items: center; }
+.sb-stops i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-block; }
+.sb-stops i.on { background: var(--warn); border-color: var(--warn); }
+#hint { bottom: 104px; }
+#courseEnd { bottom: 100px; }
+@media (max-width: 560px) { .sb-state { display: none; } #stepBar { bottom: 10px; } }
+
+/* 시범 비행 평가 포인트 */
+#coach { position: absolute; left: 14px; top: 84px; width: min(330px, calc(100vw - 28px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.co-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--accent2); letter-spacing: .04em; }
+.co-title { font-size: 15px; font-weight: 900; line-height: 1.4; }
+.co-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.co-list li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.co-list li i { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.co-list li.ok i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.co-list li.warn i { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+.co-list li.bad i { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+.co-list li b { font-weight: 700; }
+.co-list li span { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.co-list li.ok span { color: #9fe3bf; } .co-list li.warn span { color: var(--warn); } .co-list li.bad span { color: var(--bad); }
+.co-bar { grid-column: 2 / 4; height: 4px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: -3px; }
+.co-bar u { display: block; height: 100%; background: var(--ok); text-decoration: none; }
+.co-list li.warn .co-bar u { background: var(--warn); } .co-list li.bad .co-bar u { background: var(--bad); }
+.co-tip { font-size: 12.5px; line-height: 1.5; color: #d9e3f2; background: rgba(62,167,255,0.12); border: 1px solid rgba(62,167,255,0.3); border-radius: 8px; padding: 7px 9px; }
+@media (max-width: 760px) { #coach { top: auto; bottom: 96px; max-height: 40vh; overflow: auto; } }
+
+/* 다시 보기 */
+#replayBar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(820px, calc(100vw - 32px)); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
+.rp-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.rp-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rp-btns .seg button { padding: 5px 9px; font-size: 12px; }
+#rpBack { margin-left: auto; }
+#btnAids { width: 100%; }
+#btnAids.sel { border-color: var(--accent); background: rgba(62,167,255,0.18); }
+.rbtn { margin-top: 6px; padding: 4px 9px; font-size: 12px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); font-weight: 700; }
+.rbtn.u { border-color: rgba(255,77,97,0.6); background: rgba(255,77,97,0.15); }
+#replayAll { margin-right: auto; }
+
+.seqcard { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px; margin-bottom: 12px; border-radius: 12px; border: 1px solid rgba(62,167,255,0.45); background: rgba(62,167,255,0.1); }
+.seqcard b { font-size: 16px; }
+.seqcard p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; max-width: 520px; }
+
+/* 화면을 덜 가리도록 작게 (평가 포인트·진행 막대) */
+#coach { width: min(250px, calc(100vw - 28px)); padding: 8px 10px; gap: 5px; top: 74px; background: rgba(14,20,30,0.55); }
+#coach .co-head { font-size: 11px; align-items: center; }
+#coach .co-title { font-size: 12.5px; line-height: 1.35; }
+#coach .co-list { gap: 3px; }
+#coach .co-list li { font-size: 11.5px; gap: 6px; grid-template-columns: 8px 1fr auto; }
+#coach .co-list li i { width: 8px; height: 8px; }
+#coach .co-list li span { font-size: 11px; }
+#coach .co-bar { display: none; }
+#coach .co-tip { font-size: 11px; padding: 5px 7px; line-height: 1.4; }
+#coach.min .co-list, #coach.min .co-tip { display: none; }
+.co-min { border: 1px solid var(--line); background: rgba(255,255,255,0.08); border-radius: 6px; width: 20px; height: 20px; line-height: 16px; padding: 0; font-weight: 900; font-size: 13px; }
+#stepBar { width: min(440px, calc(100vw - 32px)); padding: 5px 10px 5px 5px; gap: 9px; bottom: 10px; background: rgba(14,20,30,0.55); }
+#stepBar .sb-ring { width: 44px; height: 44px; }
+#stepBar .sb-t b { font-size: 13px; }
+#stepBar .sb-t span { font-size: 8.5px; }
+#stepBar .sb-head { font-size: 10.5px; }
+#stepBar .sb-step { font-size: 12px; }
+#stepBar .sb-mid { gap: 2px; }
+#stepBar .sb-dots i { width: 11px; height: 3px; }
+#stepBar .sb-state .chip { font-size: 11px; padding: 2px 8px; }
+#stepBar .sb-stops { font-size: 10px; }
+#hint { bottom: 70px; font-size: 13px; padding: 6px 12px; }
+#courseEnd { bottom: 68px; }
+#replayBar { bottom: 10px; padding: 7px 10px; gap: 5px; background: rgba(14,20,30,0.62); }
+@media (max-width: 760px) { #coach { top: auto; bottom: 64px; max-height: 32vh; } }
+
+.cp-mode { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(52,209,124,0.18); color: #9fe3bf; border: 1px solid rgba(52,209,124,0.4); }
+.cp-mode.atti { background: rgba(255,181,71,0.2); color: var(--warn); border-color: rgba(255,181,71,0.5); }
+#btnCourse { width: auto; }
+
+/* 구술 공부 */
+.oh-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.oh-cats button { border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; }
+.oh-cats button.sel { border-color: var(--accent); background: rgba(62,167,255,0.2); }
+.oh-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.oh-modes button { text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px; }
+.oh-modes button b { font-size: 15px; } .oh-modes button span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.oh-modes button:hover { border-color: var(--accent); }
+.oh-q { font-size: 18px; font-weight: 700; line-height: 1.5; margin: 6px 0 14px; }
+.oh-opts { display: grid; gap: 8px; }
+.oh-opts button { text-align: left; font-weight: 500; }
+.oh-exp { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(62,167,255,0.12); border: 1px solid rgba(62,167,255,0.3); font-size: 13.5px; line-height: 1.6; }
+.oh-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--accent2); }
+.oh-note { border-bottom: 1px solid var(--line); padding: 10px 0; font-size: 13.5px; line-height: 1.55; }
+.oh-note b { display: block; } .oh-note .ans { color: var(--ok); font-weight: 700; } .oh-note .ex { color: var(--muted); }
+.oh-stat { font-size: 13px; color: var(--muted); margin-top: 10px; }
+
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 100; font-weight: 700; color: var(--muted); }
+
+@media (max-width: 1100px) {
+  #menu { display: block; overflow: auto; padding: 16px; }
+  #menu > div:nth-child(2) { display: none; }
+  #menu > * { margin-bottom: 14px; }
+  .brand, .side { max-height: none; }
+  #gauges { width: auto; }
+}
+@media (max-width: 760px) {
+  #mcardHud { width: calc(100vw - 210px); padding: 10px 12px; }
+  #mcardHud h2 { font-size: 17px; }
+  #mcardHud .now { font-size: 13px; }
+  #steps { display: none; }
+  #minimap { width: 110px; height: 220px; }
+  #telem, #sticks { display: none; }
+  #gauges { width: 100%; }
+  .grid2, .rep-grid { grid-template-columns: 1fr; }
+  .status-chips { display: none; }
+}
+@media print {
+  body { overflow: visible; background: #fff; color: #000; }
+  #view, #hud, #menu, #toast, .modal:not(#reportModal) { display: none !important; }
+  #reportModal { position: static; background: none; }
+  #reportModal .box { box-shadow: none; border: 0; background: #fff; color: #000; max-height: none; }
+  #reportModal .ft { display: none; }
+  table.rep th, table.rep td { border-color: #ccc; }
+}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="loading">불러오는 중…</div>
+
+<!-- ── 메인 메뉴 ── -->
+<div id="menu" hidden>
+  <div class="home panel">
+    <div class="eyebrow">무인멀티콥터 조종자 증명 · 실기</div>
+    <h1>드론 조종자 실기시험 시뮬레이터</h1>
+    <div class="home-modes">
+      <button class="mode-card" id="btnFree"><b>연습 모드</b><span>바로 시험장에 나가 자유롭게 비행합니다</span></button>
+      <button class="mode-card primary" id="btnExam"><b>테스트 모드</b><span>1종 · 2종 실기시험, 기동별 S/U 채점과 결과서</span></button>
+    </div>
+    <div class="home-tools">
+      <button id="btnRc">조종기 설정</button><button id="btnSettings">설정</button><button id="btnCriteria">평가기준</button><button id="btnTour">시험장 보기</button>
+      <span id="padStatus"></span>
+    </div>
+    <button id="btnPractice" hidden></button>
+  </div>
+</div>
+
+<div class="modal" id="testPick" hidden><div class="box panel" style="width:min(620px,100%)">
+  <div class="hd"><h2>테스트 모드</h2><div class="row"><div class="seg" id="tpTab"><button data-v="flight" class="sel">실기시험</button><button data-v="oral">구술시험</button></div><button class="btn small" data-close>닫기</button></div></div>
+  <div class="bd">
+    <div id="tpFlight">
+      <p class="muted" style="font-size:13px;margin:0 0 10px">종류를 고르면 응시자 정보 입력 → 구술 → 비행 전 점검 → 전체 기동 → 비행 후 점검 → 결과표 순서로 진행합니다.</p>
+      <div class="cls-pick">
+        <button class="cls-card" data-pick="1"><b>1종 실기시험</b><span>8개 기동 · 원주비행 · 비상조작 · 자세모드 착륙<br>25kg 초과급 대형 쿼드콥터</span></button>
+        <button class="cls-card" data-pick="2"><b>2종 실기시험</b><span>5개 기동 · 마름모비행 · 측풍접근 착륙<br>7~25kg급 쿼드콥터</span></button>
+      </div>
+    </div>
+    <div id="tpOral" hidden>
+      <p class="muted" style="font-size:13px;margin:0 0 10px">구술시험 5개 항목(기체 / 조종자 / 공역·비행장 / 일반지식·비상절차 / 이륙 중 엔진 고장·이륙 포기)을 따로 공부합니다.</p>
+      <div class="cls-pick">
+        <button class="cls-card" data-oral="study"><b>구술 공부하기</b><span>항목별 문제 풀기 · 정답 해설 · 틀린 문제 다시 풀기 · 요약 노트</span></button>
+        <button class="cls-card" data-oral="mock"><b>모의 구술시험</b><span>항목별 1문제씩 5문제 · 항목별 S/U 판정</span></button>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="modal" id="oralHub" hidden><div class="box panel" style="width:min(820px,100%)">
+  <div class="hd"><h2 id="ohTitle">구술시험 공부</h2><button class="btn small" id="ohClose">닫기</button></div>
+  <div class="bd" id="ohBody"></div>
+  <div class="ft" id="ohFt"></div>
+</div></div>
+
+<!-- ── 비행 HUD ── -->
+<div id="hud" hidden>
+  <div class="panel" id="camPanel">
+    <div class="seg" id="camSeg"><button data-cam="0">조종자</button><button data-cam="1">버드아이</button><button data-cam="2">관전</button></div>
+    <div class="cp-row"><button class="btn small" id="btnPip2" title="B 키">작은 창</button><span class="cp-mode" id="cpMode" title="비행 모드 (G 키 / 모드 스위치)">GPS</span><span class="mono" id="cpTime">비행 00:00</span><button class="btn small" id="btnPause2" title="Esc">❚❚</button></div>
+    <button class="btn small" id="btnAids" title="V 키">허용 범위 보기</button>
+    <div class="cp-row"><button class="btn small" id="btnDemoMenu" style="flex:1">▶ 시범 비행</button><button class="btn small primary" id="btnCourse" style="flex:1">코스 연습</button></div>
+  </div>
+  <div class="panel" id="stepBar">
+    <div class="sb-ring" id="sbRing">
+      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="6"/><circle id="sbArc" cx="32" cy="32" r="27" fill="none" stroke="#ffb547" stroke-width="6" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"/></svg>
+      <div class="sb-t"><b id="sbT">0.0</b><span id="sbU">초</span></div>
+    </div>
+    <div class="sb-mid">
+      <div class="sb-head"><span id="sbName">자유 비행</span><span class="mono" id="sbIdx"></span></div>
+      <div class="sb-step" id="sbStep"></div>
+      <div class="sb-dots" id="sbDots"></div>
+    </div>
+    <div class="sb-state"><span class="chip" id="sbState"><span class="dot"></span>지상</span><span class="sb-stops" id="sbStops"></span></div>
+  </div>
+  <div class="panel" id="coach" hidden>
+    <div class="co-head"><span>평가 포인트</span><span class="row" style="gap:6px"><span class="mono" id="coStep"></span><button class="co-min" id="coMin" title="접기/펴기">−</button></span></div>
+    <div class="co-title" id="coTitle"></div>
+    <ul class="co-list" id="coList"></ul>
+    <div class="co-tip" id="coTip"></div>
+  </div>
+  <div class="panel" id="replayBar" hidden>
+    <div class="rp-top"><b id="rpTitle">다시 보기</b><span class="mono" id="rpTime">0.0s</span></div>
+    <input type="range" id="rpSeek" min="0" max="1000" value="0">
+    <div class="rp-btns">
+      <button class="btn small" id="rpPlay">❚❚</button>
+      <div class="seg" id="rpSpeed"><button data-v="0.5">0.5배</button><button data-v="1" class="sel">1배</button><button data-v="2">2배</button><button data-v="4">4배</button></div>
+      <button class="btn small danger" id="rpJump" hidden>위반 순간으로</button>
+      <button class="btn small" id="rpPrev">◀ 이전 기동</button><button class="btn small" id="rpNext">다음 기동 ▶</button>
+      <button class="btn small primary" id="rpBack">결과표로</button>
+    </div>
+  </div>
+  <div class="panel" id="demoBar" hidden>
+    <span class="dot-live"></span><span id="demoTitle">시범 비행</span>
+    <div class="seg" id="demoSpeed"><button data-v="1" class="sel">1배</button><button data-v="2">2배</button></div>
+    <button class="btn small" id="demoAgain">처음부터</button>
+    <button class="btn small primary" id="demoTake">직접 연습하기</button>
+  </div>
+  <div class="panel" id="courseEnd" hidden>
+    <div id="ceMark" class="mono"></div>
+    <div style="min-width:0"><div id="ceTitle" style="font-weight:900;font-size:16px"></div><div id="ceSub" class="muted" style="font-size:13px;margin-top:2px;line-height:1.45"></div></div>
+    <div class="row" style="gap:6px" id="ceBtns"></div>
+  </div>
+  <div class="hud-top">
+    <div class="panel" id="mcardHud">
+      <div class="cls"><span id="hudCls">2종 실기시험</span><span id="hudProg" class="mono">1 / 5</span></div>
+      <h2 id="hudName">이륙비행</h2>
+      <div class="now" id="hudNow">시동을 거세요</div>
+      <div class="checks" id="hudChecks" hidden></div>
+      <ul id="steps"></ul>
+    </div>
+    <div class="panel status-chips" id="chips">
+      <span class="chip" id="chArm"><span class="dot"></span>시동 꺼짐</span>
+      <span class="chip on" id="chMode"><span class="dot"></span>GPS</span>
+      <span class="chip" id="chWind"><span class="dot"></span>바람 0m/s</span>
+      <span class="chip" id="chExam" title="응시 시간 (시험 시작부터)"><span class="dot"></span>응시 00:00</span>
+      <span class="chip" id="chTime" title="전체 비행시간 (공중에 있던 시간 합계)"><span class="dot"></span>비행 00:00</span>
+      <span class="chip" id="chSrc"><span class="dot"></span>키보드</span>
+      <button class="btn small" id="btnPause" style="pointer-events:auto">❚❚ 일시정지</button>
+    </div>
+    <div class="panel" id="mapBox">
+      <canvas id="minimap" width="340" height="680"></canvas>
+      <div class="row" style="gap:4px">
+        <button class="btn small" id="btnCam" title="C 키">시점: 조종자</button>
+        <button class="btn small" id="btnPip" title="B 키">버드아이 창</button>
+      </div>
+    </div>
+  </div>
+  <div class="hud-bottom">
+    <div class="panel" id="telem">
+      <span class="k">고도(스키드)</span><span class="v big" id="tAlt">0.0 m</span>
+      <span class="k">기준 고도</span><span class="v" id="tRef">—</span>
+      <span class="k">수평 속도</span><span class="v" id="tSpd">0.0 m/s</span>
+      <span class="k">수직 속도</span><span class="v" id="tVs">0.0 m/s</span>
+      <span class="k">기수 방향</span><span class="v" id="tHdg">0°</span>
+      <span class="k">조종자 거리</span><span class="v" id="tDist">15.0 m</span>
+    </div>
+    <div class="panel" id="gauges">
+      <div>
+        <div class="gauge"><span class="lab">위치</span><div class="bar" id="gPos"><i></i></div><span class="val" id="vPos">—</span></div>
+        <div class="gauge"><span class="lab">고도</span><div class="bar c" id="gAlt"><i></i></div><span class="val" id="vAlt">—</span></div>
+        <div class="gauge"><span class="lab">기수</span><div class="bar c" id="gHdg"><i></i></div><span class="val" id="vHdg">—</span></div>
+        <div class="gauge"><span class="lab">진행</span><div class="bar" id="gProg"><i style="background:var(--accent)"></i></div><span class="val" id="vProg">—</span></div>
+      </div>
+      <div>
+        <div class="ring" id="ring">
+          <svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="7"/><circle id="ringArc" cx="38" cy="38" r="32" fill="none" stroke="#34d17c" stroke-width="7" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201"/></svg>
+          <div class="t"><b id="ringT">—</b><span id="ringL">호버링</span></div>
+        </div>
+        <div class="stops" id="stops">멈춤 <i></i><i></i></div>
+      </div>
+    </div>
+    <div class="panel" id="sticks">
+      <div><div class="stick" id="stL"><i></i></div><div class="stick-lab" id="stLl">스로틀·러더</div></div>
+      <div><div class="stick" id="stR"><i></i></div><div class="stick-lab" id="stRl">엘리베이터·에일러론</div></div>
+    </div>
+  </div>
+</div>
+<div id="hint" class="panel" hidden></div>
+<div id="pipFrame" hidden><span>버드아이 · A 콘 위 25m</span></div>
+<div id="orbitHelp" class="panel" hidden>관전 모드 · 끌어서 회전 · 휠 확대/축소 <span class="row" style="gap:4px;margin-left:8px"><button class="btn small" data-view="front">정면</button><button class="btn small" data-view="side">측면</button><button class="btn small" data-view="back">후방</button><button class="btn small" data-view="top">위</button></span></div>
+<div id="toast"><div class="mark">S</div><div class="lbl">만족</div><div class="why" hidden></div></div>
+<div id="callFlash" hidden>비상!</div>
+
+<!-- 터치 스틱 -->
+<div class="tstick" id="tsL" hidden><i></i></div>
+<div class="tstick" id="tsR" hidden><i></i></div>
+<div class="tbtns" id="tBtns" hidden>
+  <button class="btn small" data-ev="armToggle">시동</button>
+  <button class="btn small" data-ev="modeToggle">모드</button>
+  <button class="btn small danger" data-ev="call">비상</button>
+</div>
+
+<!-- ── 비행 전 점검 패널 ── -->
+<div id="pre" class="panel" hidden>
+  <div class="hd">
+    <div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em">비행 전 절차</div>
+    <h2 style="font-size:20px;font-weight:900;margin-top:2px" id="preTitle">비행 전 점검</h2>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0;line-height:1.5" id="preSub">항목을 눌러 해당 부위를 확인하고 양호/불량을 판정하세요. 마우스로 끌면 시점이 돌아갑니다.</p>
+  </div>
+  <div class="bd" id="preList"></div>
+  <div class="ft"><button class="btn" id="preBack">메뉴로</button><button class="btn primary" id="preNext" disabled>다음</button></div>
+</div>
+
+<!-- ── 모달들 ── -->
+<div class="modal" id="candModal" hidden><div class="box panel" style="width:min(480px,100%)">
+  <div class="hd"><h2>응시자 정보</h2><span class="chip" id="candCls">1종</span></div>
+  <div class="bd" style="display:grid;gap:12px">
+    <div class="field"><label>응시자 이름 *</label><input type="text" id="candName" maxlength="30" placeholder="예: 홍길동" autocomplete="name"></div>
+    <div class="field"><label>응시 번호 (선택)</label><input type="text" id="candNo" maxlength="30" placeholder="예: 2026-001"></div>
+    <div class="field"><label>교육기관·시험장 (선택)</label><input type="text" id="candOrg" maxlength="40" placeholder="예: OO드론교육원"></div>
+    <p class="muted" style="font-size:12.5px;margin:0;line-height:1.55">시험을 마치면 결과서가 Google Drive 의 “드론 실기시험 결과서” 폴더에 스프레드시트로 저장됩니다 (claude.ai 에서 열었고 Google Drive 가 연결된 경우). 그 밖에는 CSV 파일로 받을 수 있습니다.</p>
+  </div>
+  <div class="ft"><button class="btn" data-close>취소</button><button class="btn primary" id="candGo">시험 시작</button></div>
+</div></div>
+
+<div class="modal" id="courseModal" hidden><div class="box panel" style="width:min(860px,100%)">
+  <div class="hd"><h2 id="courseTitle">코스 연습</h2><div class="row"><div class="seg" id="courseCls"><button data-v="1">1종</button><button data-v="2">2종</button></div><button class="btn small" data-close>닫기</button></div></div>
+  <div class="bd">
+    <p class="muted" id="courseLead" style="font-size:13px;margin:0 0 12px;line-height:1.55"></p>
+    <div class="seqcard">
+      <div><b id="seqTitle">전체 코스 연속 비행</b><p id="seqDesc">시험 순서대로 모든 기동을 이어서 비행합니다. 기동 사이 이동 구간도 포함되고, 불만족이 나와도 다음 기동으로 계속 진행합니다. 끝나면 결과표와 기동별 다시 보기가 나옵니다.</p></div>
+      <div class="row"><button class="btn small" id="seqDemo">▶ 연속 시범 비행</button><button class="btn small primary" id="seqGo">연속으로 연습</button></div>
+    </div>
+    <div class="clist" id="clist"></div>
+  </div>
+  <div class="ft"><button class="btn" id="courseFree">자유 비행으로 돌아가기</button></div>
+</div></div>
+
+<div class="modal" id="practiceModal" hidden><div class="box panel">
+  <div class="hd"><h2 id="pmTitle">기동별 연습</h2><button class="btn small" data-close>닫기</button></div>
+  <div class="bd"><div class="mlist" id="mlist"></div>
+    <p class="muted" style="font-size:12.5px;margin:14px 0 0">기동을 고르면 그 기동의 시작 위치(기준 고도 <span id="pmRef">4.0</span>m)에 기체가 놓입니다. 비행 중 <span class="kbd">R</span> 다시 시작, <span class="kbd">Esc</span> 메뉴.</p>
+  </div>
+</div></div>
+
+<div class="modal" id="settingsModal" hidden><div class="box panel">
+  <div class="hd"><h2>설정</h2><button class="btn small" data-close>닫기</button></div>
+  <div class="bd">
+    <div class="grid2">
+      <div class="field"><label>조종 모드 (스틱 배치)</label><div class="seg" id="sMode"><button data-v="1">모드 1</button><button data-v="2">모드 2</button></div>
+        <span class="muted" style="font-size:12px">모드 2: 왼쪽 스틱 스로틀·러더 / 오른쪽 엘리베이터·에일러론</span></div>
+      <div class="field"><label>바람</label><div class="seg" id="sWind"><button data-v="0">없음</button><button data-v="1.5">약 1.5m/s</button><button data-v="3">보통 3m/s</button><button data-v="5">강 5m/s</button></div>
+        <span class="muted" style="font-size:12px">GPS 모드는 위치를 잡아 주고, 자세(ATTI) 모드에서는 바람에 흘러갑니다</span></div>
+      <div class="field"><label>바람 방향 (불어오는 쪽)</label><select id="sWindDir"><option value="90">오른쪽에서</option><option value="270">왼쪽에서</option><option value="0">정면에서</option><option value="180">뒤에서</option><option value="rand">무작위</option></select></div>
+      <div class="field"><label>연습 기준 고도 (m)</label><input type="range" id="sRef" min="3" max="5" step="0.5"><span class="mono" id="sRefV">4.0 m</span></div>
+      <div class="field"><label>일반 기동 속도 기준 (비상조작 연습용)</label><input type="range" id="sNorm" min="0.6" max="2" step="0.1"><span class="mono" id="sNormV">1.0 m/s</span>
+        <span class="muted" style="font-size:12px">시험 모드에서는 앞선 기동의 실제 평균 속도를 기준으로 1.5배를 요구합니다</span></div>
+      <div class="field"><label>스틱 감도 (Expo)</label><input type="range" id="sExpo" min="0" max="0.6" step="0.05"><span class="mono" id="sExpoV">0.20</span></div>
+    </div>
+    <div style="margin-top:12px">
+      <label class="toggle">교육원 기준 적용 (정지호버링 왼쪽·삼각 오른쪽·원주 왼쪽 시작, 이륙 후 점검 전·후·좌·우·좌러더·우러더 순서) <input type="checkbox" id="sEdu"></label>
+      <label class="toggle">코스 진행·정지 시간 표시 (화면 아래) <input type="checkbox" id="sStep"></label>
+      <label class="toggle">비행 정보 표시 (위치·고도 게이지, 미니맵, 기동 안내) <input type="checkbox" id="sHud"></label>
+      <label class="toggle">허용 범위 가이드 표시 (파란 상자·통로) <input type="checkbox" id="sAids"></label>
+      <label class="toggle">시험 모드에서도 가이드 표시 <input type="checkbox" id="sAidsExam"></label>
+      <label class="toggle">비행 궤적 표시 <input type="checkbox" id="sTrail"></label>
+      <label class="toggle">조종자 시점 자동 줌 (멀리 갈수록 확대) <input type="checkbox" id="sZoom"></label>
+      <label class="toggle">시험관 음성 안내 <input type="checkbox" id="sVoice"></label>
+      <label class="toggle">모터 소리·효과음 <input type="checkbox" id="sSound"></label>
+      <label class="toggle">시험 모드에 구술시험 포함 <input type="checkbox" id="sOral"></label>
+      <label class="toggle">고화질 (그림자) <input type="checkbox" id="sHQ"></label>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div><h4 style="margin:0 0 8px">키보드 (모드 <span id="kbMode">2</span>)</h4><div class="keys" id="kbKeys"></div></div>
+      <div><h4 style="margin:0 0 8px">최근 기록</h4><div class="hist scroll" id="hist"><div class="muted">아직 기록이 없습니다</div></div></div>
+    </div>
+  </div>
+</div></div>
+
+<div class="modal" id="rcModal" hidden><div class="box panel">
+  <div class="hd"><h2>조종기 설정</h2><button class="btn small" data-close>닫기</button></div>
+  <div class="bd">
+    <div class="row" style="justify-content:space-between"><div id="rcName" class="chip"><span class="dot"></span>연결된 조종기 없음</div>
+      <div class="seg" id="rcMode"><button data-v="1">모드 1</button><button data-v="2">모드 2</button></div></div>
+    <p class="muted" style="font-size:12.5px;line-height:1.6">RC 송신기는 USB 케이블로 연결한 뒤 <b>조이스틱(HID) 모드</b>를 선택하세요. 스틱 모드(1/2)는 송신기에서 정해지므로, 아래 <b>자동 설정</b>으로 각 스틱을 한 번씩 움직여 주면 됩니다. 게임패드는 바로 쓸 수 있습니다.</p>
+    <div class="grid2">
+      <div>
+        <h4 style="margin:6px 0">입력 축 (실시간)</h4>
+        <div class="axes" id="rcAxes"><div class="muted">조종기를 연결하고 스틱을 움직이세요</div></div>
+        <div class="row" style="margin-top:8px;gap:4px" id="rcBtns"></div>
+      </div>
+      <div>
+        <h4 style="margin:6px 0">스틱 확인</h4>
+        <div class="row"><div><div class="stick" id="rcL"><i></i></div><div class="stick-lab" id="rcLl">왼쪽</div></div><div><div class="stick" id="rcR"><i></i></div><div class="stick-lab" id="rcRl">오른쪽</div></div></div>
+        <div class="gauge" style="margin-top:8px"><span class="lab">스로틀</span><div class="bar c" id="rcThr"><i></i></div><span class="val" id="rcThrV">0</span></div>
+        <div class="gauge"><span class="lab">러더</span><div class="bar c" id="rcYaw"><i></i></div><span class="val" id="rcYawV">0</span></div>
+        <div class="gauge"><span class="lab">엘리베이터</span><div class="bar c" id="rcPit"><i></i></div><span class="val" id="rcPitV">0</span></div>
+        <div class="gauge"><span class="lab">에일러론</span><div class="bar c" id="rcRol"><i></i></div><span class="val" id="rcRolV">0</span></div>
+        <div class="row" style="margin-top:6px"><span class="chip" id="rcModeSw"><span class="dot"></span>비행모드 스위치: —</span></div>
+      </div>
+    </div>
+    <div class="wiz" id="rcWiz" style="margin-top:14px" hidden></div>
+    <div id="rcMapTable" style="margin-top:10px"></div>
+  </div>
+  <div class="ft">
+    <button class="btn" id="rcReset">기본값으로</button>
+    <button class="btn primary" id="rcAuto">자동 설정 시작</button>
+  </div>
+</div></div>
+
+<div class="modal" id="criteriaModal" hidden><div class="box panel" style="width:min(900px,100%)">
+  <div class="hd"><h2>세부평가기준 요약</h2><div class="row"><div class="seg" id="critCls"><button data-v="1">1종</button><button data-v="2">2종</button></div><button class="btn small" data-close>닫기</button></div></div>
+  <div class="bd crit" id="critBody"></div>
+</div></div>
+
+<div class="modal" id="oralModal" hidden><div class="box panel">
+  <div class="hd"><h2>구술시험 <span class="muted mono" id="oralProg" style="font-size:14px">1 / 5</span></h2><button class="btn small" id="oralSkip">건너뛰기</button></div>
+  <div class="bd"><div class="muted" id="oralCat" style="font-size:12.5px;font-weight:700"></div><h3 id="oralQ" style="font-size:18px;margin:6px 0 14px;line-height:1.5"></h3><div id="oralA" style="display:grid;gap:8px"></div><div id="oralFb" style="margin-top:12px;font-weight:700"></div></div>
+  <div class="ft"><button class="btn primary" id="oralNext" disabled>다음</button></div>
+</div></div>
+
+<div class="modal" id="failModal" hidden><div class="box panel" style="width:min(560px,100%)">
+  <div class="hd"><h2 id="fmTitle" style="color:var(--u)">U · 불만족</h2></div>
+  <div class="bd"><div id="fmName" style="font-size:17px;font-weight:900"></div><div id="fmReason" style="margin-top:8px;font-size:15px;line-height:1.6"></div><div id="fmStep" class="muted" style="margin-top:8px;font-size:13px"></div><div id="fmNote" class="muted" style="margin-top:12px;font-size:12.5px;line-height:1.55"></div></div>
+  <div class="ft" id="fmBtns"></div>
+</div></div>
+
+<div class="modal" id="pauseModal" hidden><div class="box panel" style="width:min(420px,100%)">
+  <div class="hd"><h2>일시정지</h2></div>
+  <div class="bd" style="display:grid;gap:8px">
+    <button class="btn primary" id="pResume">계속 비행</button>
+    <button class="btn" id="pRetry">이 기동 처음부터</button>
+    <button class="btn" id="pNext">다음 기동으로</button>
+    <button class="btn" id="pDemo">시범 비행 보기 (자동 조종)</button>
+    <button class="btn" id="pPractice">기동별 연습 고르기</button>
+    <button class="btn" id="pClass">기체 바꾸기 (1종 ↔ 2종)</button>
+    <button class="btn" id="pSettings">설정</button>
+    <button class="btn danger" id="pMenu">메인 메뉴로</button>
+  </div>
+</div></div>
+
+<div class="modal" id="postModal" hidden><div class="box panel">
+  <div class="hd"><h2>비행 후 점검 · 비행기록</h2></div>
+  <div class="bd">
+    <h4 style="margin:0 0 8px">비행 후 점검</h4>
+    <div id="postChecks" style="display:grid;gap:6px"></div>
+    <h4 style="margin:18px 0 8px">비행기록 (로그북)</h4>
+    <div class="grid2" id="logForm"></div>
+    <p class="muted" style="font-size:12.5px;margin-top:10px">비행 시간은 화면 위 ‘비행’ 타이머(공중에 있던 시간의 합)를 분 단위로 적으세요. 1분 넘게 다르면 U 입니다.</p>
+  </div>
+  <div class="ft"><button class="btn primary" id="postDone">제출하고 결과 보기</button></div>
+</div></div>
+
+<div class="modal" id="reportModal" hidden><div class="box panel" style="width:min(980px,100%)">
+  <div class="hd"><h2>실기시험 결과표</h2><div class="muted" id="repMeta" style="font-size:13px"></div></div>
+  <div class="bd">
+    <div class="rep-head"><div class="verdict" id="repVerdict">합격</div><div id="repSummary" style="font-size:14px;line-height:1.6"></div></div>
+    <div class="rep-grid">
+      <table class="rep" id="repTable"></table>
+      <div><canvas id="repMap" width="400" height="800"></canvas><div class="muted" style="font-size:11.5px;margin-top:6px;line-height:1.5">비행 궤적 (위에서 본 모습)<br><span style="color:#ff6a7a">●</span> 불만족 지점</div></div>
+    </div>
+  </div>
+  <div id="driveStatus" style="padding:0 20px 4px;font-size:13px;line-height:1.5"></div>
+  <div class="ft"><button class="btn" id="replayAll">▶ 전체 비행 다시 보기</button><button class="btn" id="repDrive">Google Drive 에 결과서 저장</button><button class="btn" id="repCsv">CSV 받기</button><button class="btn" id="repPrint">인쇄</button><button class="btn" id="repAgain">다시 시험</button><button class="btn primary" id="repMenu">메인 메뉴</button></div>
+</div></div>
+
+<script src="vendor/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
+<script src="js/core.js"></script>
+<script src="js/exam.js"></script>
+<script src="js/autopilot.js"></script>
+<script src="js/input.js"></script>
+<script src="js/sfx-data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/drone-model.js"></script>
+<script src="js/render.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
