@@ -509,7 +509,7 @@
       case 'hover': { const ok = st.t >= st.min; return [pos('정지 위치 ±1m'), alt(), hdg(), [`정지 ${st.min}초 이상`, f1(st.t) + '초', ok ? 'ok' : 'warn', U.clamp(st.t / st.min, 0, 1)]]; }
       case 'move': {
         const vert = st.vert; const name = DS.Exam.ptName(o.to);
-        return [pos('경로 이탈 ±1m'), alt(vert ? '대각선(45°) 경로 ±1.0m' : '고도 유지 ±0.5m'), hdg((o.hdg ? '측면 기수' : '기수 전방') + ' ±15°'), stops, [`${name} 지점 ${o.alongTol === 5 ? '전후 5m' : '±1m'} ${o.pass ? '통과' : '정지'}`, prog()[1], 'pend', prog()[3]]];
+        return [pos('경로 이탈 ±1m'), alt(vert ? '대각선(45°) 경로 ±1.0m' : '고도 유지 ±0.5m'), hdg((o.hdg ? '측면 기수' : '기수 전방') + ' ±15°'), stops, [`${name} 지점 ${o.alongTol === 5 ? '전후 5m' : PT} ${o.pass ? '통과' : '정지'}`, prog()[1], 'pend', prog()[3]]];
       }
       case 'rotate': {
         const items = [pos('제자리 위치 ±1m'), alt(), [`${o.dir < 0 ? '좌' : '우'}로 ${st.total}° 회전`, Math.round(st.cum || 0) + '°', 'pend', U.clamp((st.cum || 0) / st.total, 0, 1)], R_('목표 방향 ±15°', L.hdgErr, 15, '°', true), stops];
