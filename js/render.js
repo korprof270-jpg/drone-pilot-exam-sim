@@ -116,7 +116,7 @@
       this.cam = new THREE.PerspectiveCamera(45, 1, 0.25, 2000);
       this.camMode = 'pilot'; this.fovBase = 45; this.autoZoom = true;
       this.look = new THREE.Vector3(0, 3, -22);
-      this.pipCam = new THREE.PerspectiveCamera(70, 1.5, 0.25, 600); this.pip = false; this.birdZ = P.A.z;
+      this.pipCam = new THREE.PerspectiveCamera(70, 1.5, 0.25, 600); this.pip = false; this.birdZ = P.A.z; this.birdH = 26;
       this.orbit = { yaw: 0.6, pitch: 0.5, dist: 6, target: new THREE.Vector3(0, 0.4, -15) };
       this.build();
       this.resize(); window.addEventListener('resize', () => this.resize());
@@ -368,11 +368,7 @@
         this.orbit.yaw -= (e.clientX - drag.x) * 0.006; this.orbit.pitch = U.clamp(this.orbit.pitch + (e.clientY - drag.y) * 0.005, 0.05, 1.45);
         drag = { x: e.clientX, y: e.clientY };
       });
-      el.addEventListener('wheel', (e) => {
-        if (this.camMode === 'pilot') { this.fovBase = U.clamp(this.fovBase + Math.sign(e.deltaY) * 3, 15, 75); }
-        else this.orbit.dist = U.clamp(this.orbit.dist * (e.deltaY > 0 ? 1.1 : 0.9), 1.2, 160);
-        e.preventDefault();
-      }, { passive: false });
+      el.addEventListener('wheel', (e) => { this.zoom(e.deltaY > 0 ? -1 : 1); e.preventDefault(); }, { passive: false });
     }
     setGuide(g) {
       const THREE = T(); const G = this.guide;
@@ -509,7 +505,14 @@
       this.labels.visible = !!this.showLabels;
     }
     // 중앙 호버링콘(A) 위 약 25m 에서 내려다보는 시점 (조종자 쪽이 화면 아래)
-    aimBird(c) { c.up.set(0, 0, -1); c.position.set(0, 26, -this.birdZ); c.lookAt(0, 0, -this.birdZ); }
+    aimBird(c) { c.up.set(0, 0, -1); c.position.set(0, this.birdH, -this.birdZ); c.lookAt(0, 0, -this.birdZ); }
+    // 확대(+1) / 축소(-1): 조종자=화각, 버드아이=높이, 관전=거리
+    zoom(dir) {
+      if (this.camMode === 'pilot') this.fovBase = U.clamp(this.fovBase - dir * 4, 12, 75);
+      else if (this.camMode === 'bird') this.birdH = U.clamp(this.birdH * (dir > 0 ? 0.88 : 1.14), 8, 70);
+      else this.orbit.dist = U.clamp(this.orbit.dist * (dir > 0 ? 0.88 : 1.14), 1.2, 160);
+    }
+    resetZoom() { this.fovBase = 45; this.birdH = 26; }
     pipRect() { const W = this.el.clientWidth || window.innerWidth, H = this.el.clientHeight || window.innerHeight; const w = Math.round(Math.min(320, W * 0.3)), h = Math.round(w * 0.6); return { w, h, right: 14, bottom: W < 760 ? 110 : 132, W, H }; }
     render() {
       const r = this.r; r.render(this.scene, this.cam);

@@ -335,6 +335,9 @@ body:not(.clean) #stepBar { display: none; }
 @media (max-width: 760px) { #coach { top: auto; bottom: 64px; max-height: 32vh; } }
 
 .cp-mode { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(52,209,124,0.18); color: #9fe3bf; border: 1px solid rgba(52,209,124,0.4); }
+#modeSeg button { padding: 4px 8px; font-size: 11.5px; font-family: var(--mono); font-weight: 700; }
+#modeSeg button.sel[data-mode="GPS"] { background: rgba(52,209,124,0.25); color: #9fe3bf; }
+#modeSeg button.sel[data-mode="ATTI"] { background: rgba(255,181,71,0.25); color: var(--warn); }
 .cp-mode.atti { background: rgba(255,181,71,0.2); color: var(--warn); border-color: rgba(255,181,71,0.5); }
 #btnCourse { width: auto; }
 
@@ -461,7 +464,9 @@ body:not(.clean) #stepBar { display: none; }
 <div id="hud" hidden>
   <div class="panel" id="camPanel">
     <div class="seg" id="camSeg"><button data-cam="0">조종자</button><button data-cam="1">버드아이</button><button data-cam="2">관전</button></div>
-    <div class="cp-row"><button class="btn small" id="btnPip2" title="B 키">작은 창</button><span class="cp-mode" id="cpMode" title="비행 모드 (G 키 / 모드 스위치)">GPS</span><span class="mono" id="cpTime">비행 00:00</span><button class="btn small" id="btnPause2" title="Esc">❚❚</button></div>
+    <div class="cp-row"><div class="seg mode-seg" id="modeSeg" title="비행 모드 — 클릭 / G 키 / 모드 스위치"><button data-mode="GPS">GPS</button><button data-mode="ATTI">자세 ATTI</button></div><span class="mono" id="cpTime">비행 00:00</span><button class="btn small" id="btnPause2" title="Esc">❚❚</button></div>
+    <div class="cp-row"><span style="display:flex;gap:6px;align-items:center"><button class="btn small" id="btnZoomOut" title="축소 (− 키 / 휠)" style="min-width:34px">−</button><span class="mono" style="font-size:11px;opacity:.7">확대</span><button class="btn small" id="btnZoomIn" title="확대 (+ 키 / 휠)" style="min-width:34px">+</button></span><button class="btn small" id="btnReset" title="R 키 — 기체를 처음 상태로">↺ 처음으로</button></div>
+    <button class="btn small" id="btnPip2" title="B 키 — 버드아이를 오른쪽 아래 작은 창으로 함께 보기">버드아이 작은 창</button>
     <button class="btn small" id="btnAids" title="V 키">허용 범위 보기</button>
   </div>
   <div class="panel" id="stepBar">
@@ -560,7 +565,7 @@ body:not(.clean) #stepBar { display: none; }
   </div>
 </div>
 <div id="hint" class="panel" hidden></div>
-<div id="pipFrame" hidden><span>버드아이 · A 콘 위 25m</span></div>
+<div id="pipFrame" hidden><span id="pipLbl">버드아이 · A 콘 위 25m</span></div>
 <div id="orbitHelp" class="panel" hidden>관전 모드 · 끌어서 회전 · 휠 확대/축소 <span class="row" style="gap:4px;margin-left:8px"><button class="btn small" data-view="front">정면</button><button class="btn small" data-view="side">측면</button><button class="btn small" data-view="back">후방</button><button class="btn small" data-view="top">위</button></span></div>
 <div id="toast"><div class="mark">S</div><div class="lbl">만족</div><div class="why" hidden></div></div>
 <div id="callFlash" hidden>비상!</div>
@@ -635,6 +640,7 @@ body:not(.clean) #stepBar { display: none; }
       <label class="toggle">교육원 기준 적용 (정지호버링 왼쪽·삼각 오른쪽·원주 왼쪽 시작, 이륙 후 점검 전·후·좌·우·좌러더·우러더 순서) <input type="checkbox" id="sEdu"></label>
       <label class="toggle">코스 진행·정지 시간 표시 (화면 아래) <input type="checkbox" id="sStep"></label>
       <label class="toggle">비행 정보 표시 (위치·고도 게이지, 미니맵, 기동 안내) <input type="checkbox" id="sHud"></label>
+      <label class="toggle">버드아이 작은 창 항상 켜기 (B 키로 켜고 끔) <input type="checkbox" id="sPip"></label>
       <label class="toggle">허용 범위 가이드 표시 (파란 상자·통로) <input type="checkbox" id="sAids"></label>
       <label class="toggle">시험 모드에서도 가이드 표시 <input type="checkbox" id="sAidsExam"></label>
       <label class="toggle">비행 궤적 표시 <input type="checkbox" id="sTrail"></label>

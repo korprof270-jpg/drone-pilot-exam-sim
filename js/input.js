@@ -40,7 +40,7 @@
       window.addEventListener('gamepaddisconnected', (e) => { this.events.push({ type: 'padDisconnected', id: e.gamepad.id }); });
     }
     onKeyPress(k, e) {
-      const map = { Space: 'armToggle', KeyG: 'modeToggle', KeyE: 'call', KeyC: 'cam', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyH: 'help', KeyV: 'aids', KeyB: 'pip' };
+      const map = { Space: 'armToggle', KeyG: 'modeToggle', KeyE: 'call', KeyC: 'cam', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyH: 'help', KeyV: 'aids', KeyB: 'pip', Equal: 'zoomIn', NumpadAdd: 'zoomIn', Minus: 'zoomOut', NumpadSubtract: 'zoomOut' };
       if (map[k]) this.events.push({ type: map[k], src: 'key' });
     }
     getPad() {

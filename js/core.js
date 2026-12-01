@@ -73,11 +73,11 @@
       frame: { L: 1.72, W: 1.72, H: 0.56, s: 0.89, hy: 0.38 }, // 기체 크기 1720 × 1720 × 560 mm (암 펼침, 프로펠러 제외)
     },
     2: {
-      label: '2종 교육용 쿼드콥터', spec: '최대이륙중량 7~25kg급 · 4로터 · 22인치 프로펠러',
+      label: '2종 교육용 헥사콥터', spec: '최대이륙중량 7~25kg급 · 6로터 · 22인치 프로펠러',
       vmax: 5, accTau: 0.6, accMax: 4.2, climb: 3.0, descend: 2.5,
       yawRate: 90, yawTau: 0.25, vTau: 0.42,
       tiltMax: 25, kd: 0.8, kd1: 0.18, kd2: 0.11, attTau: 0.16,
-      skid: { x: 0.3, z: 0.34 }, span: 1.8, rotors: 4, propR: 0.28, bodyH: 0.5,
+      skid: { x: 0.3, z: 0.34 }, span: 1.8, rotors: 6, propR: 0.28, bodyH: 0.5,
     },
   };
 
