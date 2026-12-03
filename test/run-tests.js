@@ -7,7 +7,7 @@ function fly(cls, opt) {
   opt = opt || {};
   const drone = new DS.Drone(cls);
   const wind = new DS.Wind(); wind.set(opt.wind || 0, opt.windDir || 90, 0.3);
-  const ses = new DS.Exam.Session(Object.assign({ cls, mode: opt.mode || 'exam', ids: opt.ids }, opt.edu ? DS.Exam.EDU : {}));
+  const ses = new DS.Exam.Session(Object.assign({ cls, mode: opt.mode || 'exam', ids: opt.ids, quickHold: !!opt.quick }, opt.edu ? DS.Exam.EDU : {}));
   const st = ses.startState(0); drone.reset(st);
   if (opt.ids && !st.armed) {} 
   ses.start(drone.snapshot());
@@ -62,6 +62,13 @@ for (const id of ['hover1', 'triangle', 'circle1']) {
   const res = r.ses.results[0];
   expect(`교육원 기준 반대 방향 '${id}' → U`, res && res.result === 'U' && res.reason.includes('교육원 기준'), r.log.join('\n'));
   if (res) console.log('   └ ' + res.reason);
+}
+// 비행 테스트: 정지 동작만 들어가면 다음 기동 (5초 정지 불필요)
+for (const cls of [1, 2]) {
+  const r = fly(cls, { side: -1, edu: true, quick: true });
+  expect(`${cls}종 비행 테스트(정지 동작만) 모범비행 (${r.t.toFixed(0)}s)`, r.ses.phase === 'done' && r.ses.passed, r.log.join('\n'));
+  const q = fly(cls, { side: -1, edu: true, quick: true, fault: 'shortHover' });
+  expect(`${cls}종 비행 테스트: 1.5초 정지 후 진행도 S`, q.ses.phase === 'done' && q.ses.passed, q.log.join('\n'));
 }
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
 process.exit(fails ? 1 : 0);

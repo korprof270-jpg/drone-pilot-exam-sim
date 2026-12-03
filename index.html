@@ -175,6 +175,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 table.rep { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 table.rep th, table.rep td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.rep th { color: var(--muted); font-size: 12px; font-weight: 700; }
+table.rep th:nth-child(1) { width: 30%; } table.rep th:nth-child(3) { width: 32%; }
 table.rep td.r { font-weight: 900; font-family: var(--mono); font-size: 16px; text-align: center; width: 44px; }
 table.rep tr.sec td { background: rgba(255,255,255,0.04); font-weight: 900; color: var(--accent2); font-size: 12.5px; letter-spacing: .04em; }
 .rep-grid { display: grid; grid-template-columns: 1fr 200px; gap: 16px; }
@@ -423,7 +424,8 @@ body:not(.clean) #stepBar { display: none; }
   <button id="btnDemoMenu">▶ 시범 비행</button>
   <button id="btnCourse">코스 연습</button>
   <button id="btnFree">자유 비행</button>
-  <button id="btnExam">테스트 (실기시험 · 구술시험)</button>
+  <button id="btnExam">비행 테스트 (T)</button>
+  <button id="btnOralStudy">구술시험 공부</button>
   <div class="gm-sec">기체 · 시험장</div>
   <button id="gmClass">기체 바꾸기</button>
   <button id="btnTour">시험장 보기</button>
@@ -434,22 +436,12 @@ body:not(.clean) #stepBar { display: none; }
   <div id="padStatus"></div>
 </div>
 
-<div class="modal" id="testPick" hidden><div class="box panel" style="width:min(620px,100%)">
-  <div class="hd"><h2>테스트 모드</h2><div class="row"><div class="seg" id="tpTab"><button data-v="flight" class="sel">실기시험</button><button data-v="oral">구술시험</button></div><button class="btn small" data-close>닫기</button></div></div>
+<div class="modal" id="testPick" hidden><div class="box panel" style="width:min(520px,100%)">
+  <div class="hd"><h2>비행 테스트</h2><button class="btn small" data-close>닫기</button></div>
   <div class="bd">
-    <div id="tpFlight">
-      <p class="muted" style="font-size:13px;margin:0 0 10px">종류를 고르면 응시자 정보 입력 → 구술 → 비행 전 점검 → 전체 기동 → 비행 후 점검 → 결과표 순서로 진행합니다.</p>
-      <div class="cls-pick">
-        <button class="cls-card" data-pick="1"><b>1종 실기시험</b><span>8개 기동 · 원주비행 · 비상조작 · 자세모드 착륙<br>25kg 초과급 대형 쿼드콥터</span></button>
-        <button class="cls-card" data-pick="2"><b>2종 실기시험</b><span>5개 기동 · 마름모비행 · 측풍접근 착륙<br>7~25kg급 쿼드콥터</span></button>
-      </div>
-    </div>
-    <div id="tpOral" hidden>
-      <p class="muted" style="font-size:13px;margin:0 0 10px">구술시험 5개 항목(기체 / 조종자 / 공역·비행장 / 일반지식·비상절차 / 이륙 중 엔진 고장·이륙 포기)을 따로 공부합니다.</p>
-      <div class="cls-pick">
-        <button class="cls-card" data-oral="study"><b>구술 공부하기</b><span>항목별 문제 풀기 · 정답 해설 · 틀린 문제 다시 풀기 · 요약 노트</span></button>
-        <button class="cls-card" data-oral="mock"><b>모의 구술시험</b><span>항목별 1문제씩 5문제 · 항목별 S/U 판정</span></button>
-      </div>
+    <div class="cls-pick">
+      <button class="cls-card" data-pick="1"><b style="font-size:22px">1종</b></button>
+      <button class="cls-card" data-pick="2"><b style="font-size:22px">2종</b></button>
     </div>
   </div>
 </div></div>
@@ -468,6 +460,7 @@ body:not(.clean) #stepBar { display: none; }
     <div class="cp-row"><span style="display:flex;gap:6px;align-items:center"><button class="btn small" id="btnZoomOut" title="축소 (− 키 / 휠)" style="min-width:34px">−</button><span class="mono" style="font-size:11px;opacity:.7">확대</span><button class="btn small" id="btnZoomIn" title="확대 (+ 키 / 휠)" style="min-width:34px">+</button></span><button class="btn small" id="btnReset" title="R 키 — 기체를 처음 상태로">↺ 처음으로</button></div>
     <button class="btn small" id="btnPip2" title="B 키 — 버드아이를 오른쪽 아래 작은 창으로 함께 보기">버드아이 작은 창</button>
     <button class="btn small" id="btnAids" title="V 키">허용 범위 보기</button>
+    <button class="btn small danger" id="btnEndExam" hidden>시험 종료 · 결과표</button>
   </div>
   <div class="panel" id="stepBar">
     <div class="sb-ring" id="sbRing">
@@ -625,6 +618,7 @@ body:not(.clean) #stepBar { display: none; }
 <div class="modal" id="settingsModal" hidden><div class="box panel">
   <div class="hd"><h2>설정</h2><button class="btn small" data-close>닫기</button></div>
   <div class="bd">
+    <div class="field" style="margin-bottom:14px"><label>테스트 (T 키)</label><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-stest="1">1종 비행 테스트</button><button class="btn primary" data-stest="2">2종 비행 테스트</button><button class="btn" id="sOralStudy">구술시험 공부</button></div></div>
     <div class="grid2">
       <div class="field"><label>조종 모드 (스틱 배치)</label><div class="seg" id="sMode"><button data-v="1">모드 1</button><button data-v="2">모드 2</button></div>
         <span class="muted" style="font-size:12px">모드 2: 왼쪽 스틱 스로틀·러더 / 오른쪽 엘리베이터·에일러론</span></div>
@@ -647,7 +641,7 @@ body:not(.clean) #stepBar { display: none; }
       <label class="toggle">조종자 시점 자동 줌 (멀리 갈수록 확대) <input type="checkbox" id="sZoom"></label>
       <label class="toggle">시험관 음성 안내 <input type="checkbox" id="sVoice"></label>
       <label class="toggle">모터 소리·효과음 <input type="checkbox" id="sSound"></label>
-      <label class="toggle">시험 모드에 구술시험 포함 <input type="checkbox" id="sOral"></label>
+      <label class="toggle">비행 테스트에 구술시험·비행 전후 점검 포함 <input type="checkbox" id="sFull"></label>
       <label class="toggle">고화질 (그림자) <input type="checkbox" id="sHQ"></label>
     </div>
     <div class="grid2" style="margin-top:14px">

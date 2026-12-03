@@ -64,13 +64,15 @@
         this.hx = o.zone ? o.zone.hx : TOL.pos; this.hz = o.zone ? o.zone.hz : TOL.pos;
         this.altT = o.dy === 'arrival' ? s.y : altOf(ctx, o.dy);
         this.hdg = o.hdg || 0; this.min = o.min || TOL.hover;
+        if (ctx.quickHold) { this.min = TOL.quickHold; this.text = this.text.replace(/\s*\(\d+초 이상\)/, ''); }   // 비행 테스트: 정지 동작만 확인하면 다음 기동
         this.t = (o.inherit && ctx.carryHover != null) ? ctx.carryHover : 0;
         if (this.lead) this.t = this.min;   // 준비 단계: 정지 시간을 요구하지 않고, 조작을 시작하면 바로 다음 단계
         this.ref0 = o.zone ? { x: s.x, y: this.altT, z: s.z } : { x: this.cx, y: this.altT, z: this.cz };
         ctx.carryHover = null;
       },
       update(dt, s, ctx) {
-        this.t += dt; ctx.live.hoverT = this.t; ctx.live.hoverReq = this.min;
+        const still = s.sh < 0.3 && Math.abs(s.vy) < 0.25 && Math.abs(s.yawRate) < 8;
+        this.t += (ctx.quickHold && !still) ? 0 : dt; ctx.live.hoverT = this.t; ctx.live.hoverReq = this.min;
         if (this.lead) return null;        // 조작 시작 전에는 평가하지 않음
         return boxCheck(ctx, s, this.cx, this.cz, this.hx, this.hz, this.altT, this.hdg);
       },
@@ -596,7 +598,7 @@
           if (n.startCheck(s, ev, ctx, cur)) {
             if (side != null && this.pref && side !== this.pref) return this.fail(PREF_MSG[this.def.id] || '교육원 기준과 반대 방향으로 시작');
             if (cur.t + 1e-6 < cur.min) return this.fail(`정지 호버링 시간 미달 (${f1(cur.t)}초 / 기준 ${cur.min}초)`);
-            if (cur.t < cur.min + 0.7) note(ctx, `‘${cur.text}’ ${f1(cur.t)}초 만에 다음 동작 — 기준 ${cur.min}초에 너무 가까움, 여유 있게 정지`);
+            if (!ctx.quickHold && cur.t < cur.min + 0.7) note(ctx, `‘${cur.text}’ ${f1(cur.t)}초 만에 다음 동작 — 기준 ${cur.min}초에 너무 가까움, 여유 있게 정지`);
             this.advance(side, s); cur = this.step; break;
           }
         }
@@ -646,7 +648,7 @@
       this.ctx = {
         cls: this.cls, ref: opt.ref || 4, norm: { d: 0, t: 0 }, defaultNormal: opt.normalSpeed || 1.0,
         carryHover: null, requireMode: null, live: {}, preT: 0, timeLimit: this.mode === 'exam', tookOff: false,
-        pref: opt.pref || null, postOrder: !!opt.postOrder, skipLead: !!opt.skipLead,
+        pref: opt.pref || null, postOrder: !!opt.postOrder, skipLead: !!opt.skipLead, quickHold: !!opt.quickHold,
         normalSpeed() { return this.norm.t >= 6 ? Math.max(0.6, this.norm.d / this.norm.t) : this.defaultNormal; },
       };
       this.idx = 0; this.results = []; this.phase = 'idle'; this.run = null; this.after = null; this.time = 0; this.events = [];
